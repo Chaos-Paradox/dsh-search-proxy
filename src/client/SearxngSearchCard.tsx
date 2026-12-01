@@ -18,6 +18,8 @@ export type SearxngSearchCardProps =
   & PropsLocale<'settings.webSearchSearxng'>
   & InjectFace<SearxngSearchCardFace>
 
+const serviceModes = [['auto', 'modeAuto'], ['local', 'modeLocal'], ['external', 'modeExternal']] as const
+
 /**
  * Render the SearXNG search provider's one-liner or its settings form, as the Plugins page asks.
  * The fallback checkbox is staged with the other fields and takes effect on save.
@@ -57,17 +59,32 @@ export function SearxngSearchCard(props: SearxngSearchCardProps) {
       <SettingsForm labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>
         <section className="sx-card" aria-label={t('connectionTitle')}>
         <h3>{t('connectionTitle')}</h3>
-        <div className="sx-field">
-        <label htmlFor="searxng-mode">{t('modeLabel')}</label>
-        <select id="searxng-mode" value={state.mode.text} disabled={disabled} onChange={e => props.edit('mode', e.currentTarget.value)}>
-          <option value="auto">{t('modeAuto')}</option><option value="local">{t('modeLocal')}</option><option value="external">{t('modeExternal')}</option>
-        </select>
-        <p className="sx-muted">{t('modeHint')}</p>
-        </div>
-        {!local && <SettingsValueField
+        <fieldset className="sx-plain-fieldset" disabled={disabled} aria-describedby="searxng-mode-hint">
+          <legend>{t('modeLabel')}</legend>
+          <div className="sx-mode-grid">
+            {serviceModes.map(([mode, label]) => <label key={mode}>
+              <input type="radio" name="searxng-mode" value={mode} checked={state.mode.text === mode} disabled={disabled}
+                onChange={() => props.edit('mode', mode)} />
+              {t(label)}
+            </label>)}
+          </div>
+          <p className="sx-muted" id="searxng-mode-hint">{t('modeHint')}</p>
+        </fieldset>
+        {local ? <div className="sx-port">
+          <SettingsValueField id="searxng-managed-port" label={t('managedPort')} hint={t('managedPortHint')}
+            numeric overriddenLabel={t('overridden')} resetLabel={t('reset')} invalidLabel={t('managedPortInvalid')} disabled={disabled}
+            {...state.managedPort} onEdit={text => props.edit('managedPort', text)} onReset={() => props.resetField('managedPort')} />
+          <div className="sx-actions">
+            <Button variant="outline" size="sm" aria-pressed={state.managedPort.text === '0'} disabled={disabled}
+              onClick={() => props.edit('managedPort', '0')}>{t('managedPortAuto')}</Button>
+            <Button variant="outline" size="sm" aria-pressed={state.managedPort.text === '18080'} disabled={disabled}
+              onClick={() => props.edit('managedPort', '18080')}>{t('managedPortExample')}</Button>
+          </div>
+        </div> : <SettingsValueField
           id="plugin-config-web-search-searxng-endpoint"
           label={t('baseUrl')}
           hint={t('baseUrlHint')}
+          placeholder="https://search.example.com:8443/searxng"
           overriddenLabel={t('overridden')}
           resetLabel={t('reset')}
           invalidLabel={t('invalidValue')}
@@ -128,11 +145,6 @@ export function SearxngSearchCard(props: SearxngSearchCardProps) {
         <details><summary>{t('serviceBehavior')}</summary>
           <p className="sx-muted" id="searxng-fallback-hint">{t('fallbackHint')}</p><p className="sx-muted">{t('routeHint')}</p>
         </details>
-        {local && <details><summary>{t('advanced')}</summary>
-          <SettingsValueField id="searxng-managed-port" label={t('managedPort')} hint={t('managedPortHint')}
-            overriddenLabel={t('overridden')} resetLabel={t('reset')} invalidLabel={t('invalidValue')} disabled={disabled}
-            {...state.managedPort} onEdit={text => props.edit('managedPort', text)} onReset={() => props.resetField('managedPort')} />
-        </details>}
         <Button variant="outline" size="sm" disabled={disabled || !anyOverridden} onClick={resetAll}>
           {t('resetAll')}
         </Button>

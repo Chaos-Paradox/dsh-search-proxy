@@ -8,7 +8,7 @@ The first-use summary lists downloads, sources, verification and the runtime dir
 
 ## Settings and use
 
-Choose engines and result language and save; these preferences apply to the next request without restarting. The advanced local port defaults to `0`, allowing the OS to allocate an available port atomically at bind time. There is no fixed 8080 dependency or manual port-opening step. An occupied explicit port fails visibly without stopping its owner or falling back to another port. Set Local port back to `0` and save to restore automatic allocation. Saving a port change stops the old managed process, starts a new one, and updates the effective connection address without overwriting the external endpoint setting. A later launch may receive a different automatic port; the plugin follows it without manual endpoint edits.
+Choose engines and result language and save to apply them to the next request. **Local port** defaults to `0`, so the OS allocates an available port at startup. An occupied fixed port causes a visible startup failure. Set the port back to `0` and save to restore automatic allocation. Saving a port change restarts the managed service and updates the displayed address. If a later launch receives a different automatic port, DSH follows it.
 
 For an installation that already has a saved `http://localhost:8080` endpoint, `auto` continues using that external instance. Select Managed local service (`local`) to switch to plugin ownership, leaving Local port at `0`. The old external service remains independently managed.
 
@@ -19,6 +19,43 @@ Records are saved under this profile in `searxng/logs/runtime.jsonl` and `runtim
 **Test search** makes one real `SearXNG` JSON query with saved engines, language and optional instance authentication. It contacts upstream search engines, not an LLM; it does not test every engine or use official fallback. The report includes the target search endpoint, HTTP status, JSON interpretation, elapsed time, usable source count and up to three HTTP(S) source links. Connection, authentication, HTTP, response and cancellation failures are distinguished without arbitrary exception text or credential values. Zero sources means the request completed without usable results, not demonstrated search quality. Unpatched DSH 0.2.1-alpha.2 cannot perform official fallback.
 
 **Stop** ends this plugin's process and retains downloads. **Clean runtime** requires a separate confirmation, stops owned work, obtains the profile lock and removes only recognized generated contents in `searxng/`: versioned runtime directories, managed Python, uv cache, generated settings/secret and the server script. It rejects a symlinked runtime root or another live owner's lock. Other files, ordinary profile preferences and credential storage remain. Next preparation needs approval again. **Uninstall plugin** removes the package but retains the runtime directory; clean first to remove downloads too. No external instance is stopped or cleaned.
+
+## Sharing an instance with local applications
+
+In **Managed local service** mode, the plugin runs SearXNG on the DSH backend machine and binds it to `127.0.0.1`. DSH and other local programs can send HTTP requests to that same address. SearXNG owns the listening port. A client's own web app can listen on a separate port. Clients share the instance's resources and upstream search limits.
+
+1. Open **Plugins → DSH Search & Proxy** and confirm **Managed local service** mode. For first use, click **Prepare and start** and wait for **Search service** to show **Ready**. Click **Copy address** or select and copy the **Active endpoint** manually.
+2. For a one-off request, use the active endpoint. For a stable address, set a free port under **Connection → Local port**, or click **Use port 18080** if that port is free. In `v0.5.0`, the field is under **Advanced settings**. Saving restarts the service. Copy the address when the service shows **Ready** again. With port `0`, the OS may assign a different port after restart.
+3. Run this command from the DSH backend's network environment. Replace the example address with the one shown on the card.
+
+```sh
+searxng_base_url='http://127.0.0.1:18080'
+curl --fail --silent --show-error --max-time 30 --noproxy 127.0.0.1 \
+  --get "${searxng_base_url}/search" \
+  --data-urlencode 'q=OpenStreetMap' \
+  --data-urlencode 'format=json'
+```
+
+The managed instance has JSON search enabled. Read `results` from the response. A client can add `language` and `engines` parameters to specify its search language and engines. DSH sends its card preferences in its own requests. [SearXNG Search API](https://docs.searxng.org/dev/search_api.html)
+
+If an app asks for a base URL, use `http://127.0.0.1:18080`. If it asks for the complete search endpoint, use `http://127.0.0.1:18080/search`.
+
+If the connection is refused, check that the DSH backend and its managed service are running, then verify the active endpoint. An isolated container, a VM or a remote device has its own `127.0.0.1`. For a `403` response, check the instance address and its JSON output permissions. In a JSON response, `unresponsive_engines` identifies upstream engine failures.
+
+## Connect from another device
+
+If you can log in to the DSH backend machine through SSH, an SSH local port forward gives the other device access to the managed service.
+
+1. Follow the steps above to set an available fixed port such as `18080` and wait for the service to show **Ready**.
+2. Run the command below on the client machine. Replace `user@dsh-host.example` with your SSH login and the DSH backend's hostname. It forwards the client's loopback port `18081` to `127.0.0.1:18080` on the backend machine. [OpenSSH manual](https://man.openbsd.org/ssh.1#L)
+
+   ```sh
+   ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18081:127.0.0.1:18080 user@dsh-host.example
+   ```
+
+3. Keep the SSH session open and enter `http://127.0.0.1:18081` in the client app. If the client is another DSH instance, use **Existing instance**, save the address, then click **Test search**. You can also run the previous section's `curl` command with port `18081`.
+
+The managed instance stays bound to the DSH backend's loopback address. Remote access depends on the backend and the running SSH session. For longer-term sharing across devices, deploy a separate SearXNG instance with JSON output behind an HTTPS entry point with access controls and rate limits. [Existing instance settings](configuration.md#connect-an-existing-instance)
 
 ## Reading startup logs
 

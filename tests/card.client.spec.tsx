@@ -47,7 +47,7 @@ describe('SearxngSearchCard', () => {
   function renderCard(state: Partial<SearxngSearchCardState> = {}) {
     const store = cardStore(state)
     const actions = cardActions()
-    actions.edit.mockImplementation((key: 'baseURL' | 'engines' | 'language' | 'allowOfficialFallback' | 'allowOfficialApiFallback' | 'allowOfficialFetchFallback' | 'authEnabled' | 'authHeaderName' | 'authHeaderValue', text: string) => {
+    actions.edit.mockImplementation((key: 'mode' | 'managedPort' | 'baseURL' | 'engines' | 'language' | 'allowOfficialFallback' | 'allowOfficialApiFallback' | 'allowOfficialFetchFallback' | 'authEnabled' | 'authHeaderName' | 'authHeaderValue', text: string) => {
       store.update(snapshot => { snapshot[key].text = text })
     })
     const props = { ...actions, view: 'page', t, useSearxngSearchCard: bindSnapshotSelector(store) } as SearxngSearchCardProps
@@ -111,6 +111,30 @@ describe('SearxngSearchCard', () => {
     expect(screen.getByText(en.enginesDefault)).toBeTruthy()
     expect(screen.getByRole('checkbox', { name: 'Google Scholar' })).toHaveProperty('checked', false)
     expect(screen.getByRole('combobox', { name: en.language })).toHaveProperty('value', '')
+  })
+
+  it('stages the reference engines without replacing the connection or language', () => {
+    const actions = renderCard({ engines: field('corp search'), language: field('zh-CN') })
+    const reference = screen.getByRole('button', { name: en.enginesPresetReference })
+    fireEvent.click(reference)
+    expect(reference.getAttribute('aria-pressed')).toBe('true')
+    expect(actions.edit.mock.calls).toEqual([['engines', 'google cse,bing,duckduckgo,google,brave,yahoo,google news,bing news,google scholar,arxiv,semantic scholar,github,stackoverflow,wikipedia']])
+    expect(screen.getByRole('combobox', { name: en.language })).toHaveProperty('value', 'zh-CN')
+    expect(actions.save).not.toHaveBeenCalled()
+  })
+
+  it('switches between the instance URL and local port shortcuts in the staged form', () => {
+    const actions = renderCard({ baseURL: field('http://localhost:8088') })
+    fireEvent.click(screen.getByRole('radio', { name: en.modeLocal }))
+    expect(screen.queryByLabelText(en.baseUrl)).toBeNull()
+    const port = screen.getByLabelText(en.managedPort)
+    fireEvent.click(screen.getByRole('button', { name: en.managedPortExample }))
+    expect(port).toHaveProperty('value', '18080')
+    fireEvent.click(screen.getByRole('button', { name: en.managedPortAuto }))
+    expect(port).toHaveProperty('value', '0')
+    fireEvent.click(screen.getByRole('radio', { name: en.modeExternal }))
+    expect(screen.getByLabelText(en.baseUrl)).toHaveProperty('value', 'http://localhost:8088')
+    expect(actions.save).not.toHaveBeenCalled()
   })
 
   it('preserves custom engines and names containing spaces when selecting another engine', () => {

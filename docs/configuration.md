@@ -2,6 +2,31 @@
 
 English | [中文](configuration.zh.md)
 
+## Edit settings on the card
+
+Open **Plugins → DSH Search & Proxy**. Choose your service mode under **Connection**, then set a local port or an existing instance URL. Under **Search preferences**, choose a language, select engines by category, or enter comma-separated names under **Other engines**. In the updated card, **Web engines** and **Maintainer’s selection** replace the engine selection. You can adjust individual engines afterward. **Reset to default** restores a field's inherited value.
+
+Click **Save**, then use **Test search** to verify the saved settings. Engine and language edits apply to the next search. A local port change restarts the managed service. The test report shows the HTTP status, JSON format and source count. Check **Agent Web routes and costs** to see the route the DSH session is configured to use.
+
+## Maintainer reference configuration
+
+This example comes from the maintainer's desktop search setup. In the card, choose **Managed local service**, leave the local port at `0`, set the language to **Instance default**, then choose **Maintainer’s selection** and save. If you configure DSH through files, use this entry in the active profile's `cordis.patch.yml`. Update the `config` of an existing entry for this plugin, keep the other entries, and restart the DSH backend after saving.
+
+```yaml
+- id: web-search-searxng
+  name: dsh-search-proxy
+  config:
+    mode: local
+    managedPort: 0
+    engines: 'google cse,bing,duckduckgo,google,brave,yahoo,google news,bing news,google scholar,arxiv,semantic scholar,github,stackoverflow,wikipedia'
+    authEnabled: false
+    allowOfficialFallback: false
+    allowOfficialApiFallback: false
+    allowOfficialFetchFallback: false
+```
+
+Leaving `language` unset uses the instance's default. Engine availability depends on the instance, upstream engines and network. If searches give few results or time out, try a smaller selection or restore the instance defaults and test again.
+
 ## Supported composition
 
 The minimum host remains unpatched DSH 0.2.1-alpha.2 with standard base/Web bundles. Version 0.5.0 is checked against that exact baseline; the rc.2 candidate is not revalidated for this release. See [release evidence](validation-2026-10-25-0.5.0.md). Existing users must follow the [package rename steps](rename.md), including any explicit package-name binding in saved configuration. The bundle must follow the layer declaring `id: web`. Version 0.4.1 replaces the complete Web config with `searchProvider: searxng` and `fetchProvider: searxng-http`, registers both providers, and defaults both new paid API options to false. Installation itself writes no user-layer route; explicitly confirming Restore plugin routes does. Direct `ctx.plugin()` use only registers the provider: the caller must configure `WebRuntime` routing itself.
@@ -37,9 +62,19 @@ Card writes are normal user settings. Endpoint, engines, language and fallback p
 
 Managed local mode defaults `managedPort` to `0`: the OS assigns a free loopback port, and the plugin follows the effective endpoint automatically. No manual port opening or endpoint entry is needed. An explicitly configured port such as `8080` fails if occupied; it does not fall back to another port. Change it to `0` and save to restore automatic allocation, or select another free fixed port. Changing `managedPort` restarts the service and updates its effective endpoint.
 
-`auto` preserves any existing `baseURL` or `SEARXNG_BASE_URL`. If you previously connected to a manual 8080 service, choose `local` in the card to switch to automatic management; keep the port at `0`. External instances require changing their own listener/container mapping and then updating `baseURL`; an endpoint change alone cannot change their port. For example, Docker `-p 8088:8080` exposes container port 8080 on host port 8088, so set the endpoint to `http://localhost:8088`. The plugin never starts or stops that external container.
+`auto` preserves any existing `baseURL` or `SEARXNG_BASE_URL`. To switch from an existing instance to plugin management, choose **Managed local service** (`local`), keep port `0`, and save.
 
 Version 0.3.0 uses persistent profile caches and follows DSH startup/shutdown without installing a system startup service. The manually started `/tmp` instance from 0.2.1 validation is historical test infrastructure, not the new managed runtime.
+
+Scripts and other local clients can reuse the managed service. See [how to get a stable address and test the search API](managed-runtime.md#sharing-an-instance-with-local-applications).
+
+### Connect an existing instance
+
+1. Have the operator add `json` to `search.formats` in SearXNG's `settings.yml` and reload the service. [SearXNG Search API](https://docs.searxng.org/dev/search_api.html)
+2. Under **Connection**, choose **Existing instance** and enter the **base URL reachable from the DSH backend**. For Docker on the same host with `-p 127.0.0.1:8088:8080`, enter `http://127.0.0.1:8088`. For a remote HTTPS service on a subpath and a custom port, an example is `https://search.example.com:8443/searxng`. The plugin appends `/search` to the instance or mount path.
+3. If the instance requires a request header, enter its name and value under **Instance authentication (optional)**. Save and run **Test search**. For a connection error, check the host and port from the DSH backend. For HTTP `403`, check access permissions and JSON output settings.
+
+The instance operator controls its listener and container port mapping. **Instance endpoint** selects the search destination. The DSH process proxy panel takes the port of a separate HTTP or Mixed proxy.
 
 ## Optional instance authentication
 

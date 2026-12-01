@@ -7,7 +7,7 @@
 - **想用免费搜索：** 通过 SearXNG 搜索网页，不用自己装 Docker 或 Python。
 - **想继续用官方搜索：** 也可以只用代理功能，帮助 DSH 联网和下载。
 
-**实测版本：** DSH `0.2.1-rc.3`。其他版本和平台见[兼容与验证范围](docs/host-compatibility.zh.md)。
+最低支持版和推荐版为 DSH `0.2.1-alpha.2`。另有维护者在 `0.2.1-rc.3` 的使用反馈。[兼容与验证范围](docs/host-compatibility.zh.md)
 
 ## 安装与使用
 
@@ -19,11 +19,31 @@
 https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.0/dsh-search-proxy-0.5.0.tgz
 ```
 
-**2. 开始搜索。** 打开 **插件 → DSH 搜索与代理**，点击「准备并启动」。等服务显示「可用」，选好引擎和语言并保存，再点「测试搜索」。
+**2. 启动本地搜索。** 打开 **插件 → DSH 搜索与代理**。新配置的「自动选择」在没有实例地址时使用本地托管。首次点击「准备并启动」，等「搜索服务」显示「可用」后点「测试搜索」。已有运行缓存会随 DSH 后端启动。
 
-首次准备会联网下载运行环境，之后复用缓存；准备好的服务随 DSH 后端启停。已有 SearXNG 实例也可以直接连接。[命令行安装与更多用法](docs/reference.zh.md#安装选项)。
+首次准备会联网下载运行环境。默认端口为 `0`，由系统分配，实际地址显示在卡片上。[命令行安装与更多用法](docs/reference.zh.md#安装选项)
 
-![DSH 搜索与代理设置界面](docs/settings-0.5.0.zh.jpg)
+### 连接已有实例或共享本地服务
+
+| 使用场景 | 卡片设置 |
+|---|---|
+| 让 DSH 管理 SearXNG | 选「本地自动托管」，本地端口保留 `0`，保存后即可准备并启动。 |
+| 接入已有 SearXNG | 选「连接已有实例」，填 DSH 后端可访问的基础地址，例如 `http://127.0.0.1:8088` 或 `https://search.example.com/searxng`。实例需启用 JSON。保存后点「测试搜索」。 |
+| 让同机应用共用本地服务 | 将本地端口设为一个空闲的固定端口，例如 `18080`。保存后等服务重新可用，再把「当前地址」填到其他应用中。 |
+| 从另一台设备访问 | 在访问端建立到 DSH 后端的 SSH 本地端口转发，再用转发地址连接。详见[跨设备访问步骤](docs/managed-runtime.zh.md#从另一台设备访问)。 |
+
+新版卡片在「连接设置」内提供端口快捷选项，在「搜索服务」内提供「复制地址」。安装链接中的 `v0.5.0` 可在「高级设置 → 本地端口」手动填值，并选中「当前地址」复制。[v0.5.0 的设置界面](docs/settings-0.5.0.zh.jpg)
+
+### 开箱参考配置
+
+维护者日常使用本地托管、自动端口和实例默认语言，并选择了 14 个网页、新闻、学术和技术引擎。新版卡片可在「搜索偏好 → 引擎」点击「维护者参考引擎」，按需勾选后保存。也可以直接使用[参考配置 YAML](docs/configuration.zh.md#维护者参考配置)。各引擎的实际可用性取决于实例和网络。
+
+<details>
+<summary>查看新版连接设置与搜索偏好</summary>
+
+![新版卡片的本地端口快捷选项和维护者参考引擎](docs/settings-connection.zh.png)
+
+</details>
 
 ## 只想用代理？也可以
 
@@ -36,7 +56,7 @@ https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.0/dsh-s
 SearXNG 路径不收按次搜索 API 费。模型调用和官方服务仍按各自规则收费；插件的付费备用默认关闭。
 
 - [配置引擎、语言、已有实例和鉴权](docs/configuration.zh.md)
-- [服务启停、下载、缓存和端口](docs/managed-runtime.zh.md)
+- [服务启停、同机复用与跨设备共享](docs/managed-runtime.zh.md)
 - [官方备用、搜索路由与费用](docs/official-fallback.zh.md)
 - [详细参考：架构、排错与开发](docs/reference.zh.md)
 - [与官方搜索的对照测试](docs/quality-benchmark.zh.md)

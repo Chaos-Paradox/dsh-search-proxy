@@ -17,9 +17,11 @@ export type SearxngSearchSettingsLocaleKey =
   | 'routeRestoreSuccess' | 'routeRestoreChanged' | 'routeRestoreBlocked' | 'routeRestoreReadOnly' | 'routeRestoreUnavailable' | 'routeRestoreFailed' | 'routeRestoreDraft'
   | 'routeRestoreManual' | 'routeRestoreManualSteps'
   | 'logReadyHint' | 'logGitHint' | 'logTorHint' | 'logLimiterHint' | 'logForwardedHint' | 'logHelp'
-  | 'modeLabel' | 'modeAuto' | 'modeLocal' | 'modeExternal' | 'modeHint' | 'advanced' | 'managedPort' | 'managedPortHint'
+  | 'modeLabel' | 'modeAuto' | 'modeLocal' | 'modeExternal' | 'modeHint'
+  | 'managedPort' | 'managedPortHint' | 'managedPortInvalid' | 'managedPortAuto' | 'managedPortExample'
   | 'serviceTitle' | 'serviceIdle' | 'servicePreparing' | 'serviceStarting' | 'serviceReady' | 'serviceStopped' | 'serviceFailed' | 'serviceExternal'
   | 'activeEndpoint' | 'serviceHint' | 'serviceRestart' | 'serviceStop' | 'serviceTest' | 'serviceTestResult' | 'serviceLogs'
+  | 'copyEndpoint' | 'endpointCopied' | 'endpointCopyFailed' | 'sharingGuide' | 'sharingGuidePath'
   | 'setupUv' | 'setupSource' | 'setupPython' | 'setupDependencies'
   | 'serviceNeedsSetup' | 'servicePrepare' | 'setupSummary' | 'setupScope' | 'setupDirectory' | 'setupComponents'
   | 'setupNetworkAdvice' | 'setupNetworkFailure'
@@ -34,6 +36,7 @@ export type SearxngSearchSettingsLocaleKey =
   | 'authTitle' | 'authEnabled' | 'authDefaultHint' | 'authHint' | 'authHeaderName' | 'authHeaderNameHint' | 'authHeaderInvalid'
   | 'authHeaderValue' | 'authHeaderValueHint' | 'authConfigured' | 'authNotConfigured' | 'authUnavailable' | 'authClear' | 'authClearFailed'
   | 'enginesDefault' | 'enginesSelected' | 'enginesWeb' | 'enginesNews' | 'enginesScience' | 'enginesKnowledge'
+  | 'enginesPresetWeb' | 'enginesPresetReference'
   | 'enginesCustom' | 'enginesCustomNames' | 'enginesCustomHint' | 'enginesCustomSelected'
   | 'languageDefault' | 'languageAll' | 'languageZhCN' | 'languageZhTW' | 'languageEn' | 'languageJa' | 'languageKo'
   | 'languageFr' | 'languageDe' | 'languageEs' | 'languageRu' | 'languageCustom' | 'languageCustomCode'
@@ -90,10 +93,14 @@ export const en: Record<SearxngSearchSettingsLocaleKey, string> = {
   logHelp: 'Startup log reference',
   modeLabel: 'Service mode', modeAuto: 'Automatic', modeLocal: 'Managed local service', modeExternal: 'Existing instance',
   modeHint: 'Save to apply. Automatic keeps an existing address; otherwise it selects local management.',
-  advanced: 'Advanced settings', managedPort: 'Local port', managedPortHint: '0 automatically selects an available port. A specific occupied port reports an error. Saving a change restarts the local service.',
+  managedPort: 'Local port', managedPortHint: '0 picks a free port at startup. Use an available fixed port for sharing. Save to restart the local service.',
+  managedPortInvalid: 'Enter a whole number between 0 and 65535.',
+  managedPortAuto: 'Automatic (0)', managedPortExample: 'Use port 18080',
   serviceTitle: 'Search service', serviceIdle: 'Waiting', servicePreparing: 'Preparing first-use runtime', serviceStarting: 'Starting',
   serviceReady: 'Ready', serviceStopped: 'Stopped', serviceFailed: 'Failed', serviceExternal: 'Using existing instance',
   activeEndpoint: 'Active endpoint', serviceHint: 'Local service follows DSH. Existing instances are managed by their operator.',
+  copyEndpoint: 'Copy address', endpointCopied: 'Address copied.', endpointCopyFailed: 'Select the address above to copy it manually.',
+  sharingGuide: 'Share this service', sharingGuidePath: 'managed-runtime.md#sharing-an-instance-with-local-applications',
   serviceRestart: 'Start / retry / restart', serviceStop: 'Stop', serviceTest: 'Test search', serviceTestResult: 'SearXNG instance test succeeded; sources returned', serviceLogs: 'Activity log',
   setupUv: 'Downloading setup tool', setupSource: 'Downloading SearXNG', setupPython: 'Preparing Python', setupDependencies: 'Installing dependencies',
   serviceNeedsSetup: 'Awaiting first-use approval', servicePrepare: 'Prepare and start',
@@ -126,7 +133,7 @@ export const en: Record<SearxngSearchSettingsLocaleKey, string> = {
   testEmpty: 'Request completed, but no usable sources returned.', testFailed: 'Search test failed', testElapsed: 'Elapsed', testRequest: 'Query and endpoint', testHttp: 'HTTP response', testFormat: 'Response format', testAuth: 'Request uses instance authentication', testFallback: 'Official fallback used', testYes: 'Yes', testNo: 'No', testUnavailable: 'No response', testSourceCount: 'Usable sources',
   testConfiguration: 'Check the saved endpoint and local service state.', testAuthentication: 'Check the saved authentication header, permissions and JSON access.', testConnection: 'Could not connect. Check that the instance is running and the address/port, network and certificate are correct.', testHttpFailure: 'The instance returned an HTTP error.', testResponse: 'The response could not be read as search JSON.', testCancelled: 'Test cancelled.', serviceBehavior: 'Routing and official fallback details',
   baseUrl: 'Instance endpoint',
-  baseUrlHint: 'Existing-instance mode uses this address, or SEARXNG_BASE_URL when blank. Automatic mode prepares a local service when neither is set.',
+  baseUrlHint: 'Enter the base URL the DSH backend can reach, including the port and any mount path. DSH appends /search. Blank uses SEARXNG_BASE_URL when set.',
   authTitle: 'Instance authentication (optional)',
   authEnabled: 'Send an authentication header to this instance',
   authDefaultHint: 'No API key is needed by default. The managed local service uses no instance authentication.',
@@ -140,9 +147,10 @@ export const en: Record<SearxngSearchSettingsLocaleKey, string> = {
   authUnavailable: 'Enter a valid instance endpoint and header name first. If they are set, the DSH credential service may be unavailable or read-only.',
   authClear: 'Remove saved credential', authClearFailed: 'Could not remove the saved credential. Please try again.',
   engines: 'Engines',
-  enginesHint: 'Choose multiple engines. These are common candidates, not a live list from your instance; names must exist and be enabled in your SearXNG configuration.',
+  enginesHint: 'Presets replace the current selection. Edit the list and save to apply. Available engines depend on your SearXNG instance.',
   enginesDefault: 'No restriction: use the instance’s default engines.',
   enginesSelected: 'Search only the selected engines.',
+  enginesPresetWeb: 'Web engines', enginesPresetReference: 'Maintainer’s selection',
   enginesWeb: 'Web · websites and general information',
   enginesNews: 'News · reporting and current events',
   enginesScience: 'Research · papers and preprints',
@@ -235,10 +243,14 @@ export const zh: Record<SearxngSearchSettingsLocaleKey, string> = {
   logHelp: '启动日志说明',
   modeLabel: '服务模式', modeAuto: '自动选择', modeLocal: '本地自动托管', modeExternal: '连接已有实例',
   modeHint: '保存后生效。自动选择沿用已有地址；没有地址时选择本地托管。',
-  advanced: '高级设置', managedPort: '本地端口', managedPortHint: '0 表示自动选择空闲端口。指定的端口被占用时会报错；保存端口修改会自动重启本地服务。',
+  managedPort: '本地端口', managedPortHint: '0 表示启动时选择空闲端口。共享时可选一个空闲的固定端口。保存端口修改会重启本地服务。',
+  managedPortInvalid: '请输入 0 到 65535 之间的整数。',
+  managedPortAuto: '自动分配（0）', managedPortExample: '使用端口 18080',
   serviceTitle: '搜索服务', serviceIdle: '等待中', servicePreparing: '首次准备运行环境', serviceStarting: '正在启动',
   serviceReady: '可用', serviceStopped: '已停止', serviceFailed: '失败', serviceExternal: '使用已有实例',
   activeEndpoint: '当前地址', serviceHint: '本地服务随 DSH 运行；已有实例由部署者独立管理。',
+  copyEndpoint: '复制地址', endpointCopied: '已复制地址。', endpointCopyFailed: '请选中上方地址手动复制。',
+  sharingGuide: '共享端口指南', sharingGuidePath: 'managed-runtime.zh.md#与同机应用共用实例',
   serviceRestart: '启动 / 重试 / 重启', serviceStop: '停止', serviceTest: '测试搜索', serviceTestResult: 'SearXNG 实例测试成功，返回来源数', serviceLogs: '运行记录',
   setupUv: '正在下载安装工具', setupSource: '正在下载 SearXNG', setupPython: '正在准备 Python', setupDependencies: '正在安装依赖',
   serviceNeedsSetup: '等待首次准备确认', servicePrepare: '准备并启动',
@@ -271,7 +283,7 @@ export const zh: Record<SearxngSearchSettingsLocaleKey, string> = {
   testEmpty: '请求已完成，但没有返回可用来源。', testFailed: '测试搜索失败', testElapsed: '耗时', testRequest: '查询与地址', testHttp: 'HTTP 响应', testFormat: '响应格式', testAuth: '请求使用实例鉴权', testFallback: '已调用官方备用', testYes: '是', testNo: '否', testUnavailable: '未收到响应', testSourceCount: '可用来源数',
   testConfiguration: '请检查已保存的实例地址与本地服务状态。', testAuthentication: '请检查已保存的鉴权请求头、访问权限与 JSON 接口。', testConnection: '无法连接。请检查实例是否运行，以及地址、端口、网络和证书。', testHttpFailure: '实例返回了 HTTP 错误。', testResponse: '响应无法作为搜索 JSON 读取。', testCancelled: '测试已取消。', serviceBehavior: '路由与官方备用说明',
   baseUrl: '实例地址',
-  baseUrlHint: '已有实例模式使用此地址，留空则使用 SEARXNG_BASE_URL；自动选择模式下，两者都未设置时自动准备本地服务。',
+  baseUrlHint: '填写 DSH 后端能访问的基础地址，包含端口和挂载路径。插件会追加 /search。留空时使用已设置的 SEARXNG_BASE_URL。',
   authTitle: '实例鉴权（可选）',
   authEnabled: '向此实例发送鉴权请求头',
   authDefaultHint: '默认无需 API Key，本地自动托管服务不使用实例鉴权。',
@@ -285,9 +297,10 @@ export const zh: Record<SearxngSearchSettingsLocaleKey, string> = {
   authUnavailable: '请先填写有效的实例地址和请求头名称；若已填写，可能是 DSH 凭据服务不可用或只读。',
   authClear: '移除已保存凭据', authClearFailed: '未能移除已保存凭据，请重试。',
   engines: '引擎',
-  enginesHint: '可多选。这里是常用候选，并非实例的实时清单；引擎名须在你的 SearXNG 配置中存在且已启用。',
+  enginesHint: '预设会替换当前选择，可继续勾选调整，保存后生效。可用引擎取决于 SearXNG 实例。',
   enginesDefault: '未限制引擎：使用实例默认配置。',
   enginesSelected: '仅搜索勾选的引擎。',
+  enginesPresetWeb: '通用网页引擎', enginesPresetReference: '维护者参考引擎',
   enginesWeb: '通用网页 · 网站与综合资料',
   enginesNews: '新闻资讯 · 报道与近期事件',
   enginesScience: '学术研究 · 论文与预印本',

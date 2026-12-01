@@ -20,6 +20,10 @@ const ENGINE_GROUPS = [
 ] as const
 
 const ENGINE_NAMES = new Set<string>(ENGINE_GROUPS.flatMap(group => group.engines.map(([name]) => name)))
+const ENGINE_PRESETS = [
+  ['enginesPresetWeb', 'google cse,bing,duckduckgo,google,brave,yahoo'],
+  ['enginesPresetReference', 'google cse,bing,duckduckgo,google,brave,yahoo,google news,bing news,google scholar,arxiv,semantic scholar,github,stackoverflow,wikipedia'],
+] as const
 const LANGUAGES = [
   ['', 'languageDefault'], ['all', 'languageAll'], ['zh-CN', 'languageZhCN'], ['zh-TW', 'languageZhTW'],
   ['en', 'languageEn'], ['ja', 'languageJa'], ['ko', 'languageKo'], ['fr', 'languageFr'],
@@ -74,7 +78,12 @@ export function EngineChoiceField(props: ChoiceFieldProps) {
   }
   return (
     <ChoiceField {...props} label="engines" hint="enginesHint" onReset={() => { setCustomDraft(null); props.onReset() }}>
-      <p style={{ marginTop: 0, fontSize: 12 }}>{props.t(selected.length ? 'enginesSelected' : 'enginesDefault')}</p>
+      <div className="sx-actions">
+        {ENGINE_PRESETS.map(([label, engines]) => <Button key={label} variant="outline" size="sm"
+          aria-pressed={selected.join(',') === engines} disabled={props.disabled}
+          onClick={() => { setCustomDraft(null); props.onEdit(engines) }}>{props.t(label)}</Button>)}
+      </div>
+      <p className="sx-muted">{props.t(selected.length ? 'enginesSelected' : 'enginesDefault')}</p>
       {ENGINE_GROUPS.map((group, index) => {
         const content = <div key={group.label} role="group" aria-label={props.t(group.label)} className="sx-engine-group">
           {index === 0 && <p className="sx-muted">{props.t(group.label)}</p>}

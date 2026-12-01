@@ -27,6 +27,7 @@ function reportIsCurrent(report: SearchTestReport, status: ServiceStatus): boole
 const failureLabels = { configuration: 'testConfiguration', authentication: 'testAuthentication', connection: 'testConnection', http: 'testHttpFailure', response: 'testResponse', cancelled: 'testCancelled' } as const
 const verificationLabels = { sha256: 'verifyHash', 'tool-managed': 'verifyTool', 'package-index': 'verifyPackages' } as const
 const secondary = { fontSize: 'var(--dsh-content-font-size-secondary, 13px)', color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 }
+const docs = 'https://github.com/Chaos-Paradox/dsh-search-proxy/blob/main/docs/'
 
 export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writable }: {
   call: SearxngSearchCardFace['serviceCall']; restoreRoutesCall?: SearxngSearchCardFace['restoreRoutesCall']; draft?: boolean
@@ -49,6 +50,7 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
   const [reportOpen, setReportOpen] = useState(false)
   const [confirmCleanup, setConfirmCleanup] = useState(false)
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const [addressCopy, setAddressCopy] = useState<{ endpoint: string; ok: boolean }>()
   const lifetime = useRef<AbortController | undefined>(undefined)
   const testController = useRef<AbortController | undefined>(undefined)
   useEffect(() => {
@@ -98,6 +100,19 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
   }
   const busy = pending !== undefined
   const testing = pending === 'testReport'
+  const fresh = routingFresh && routingCall.current === call
+  const endpoint = status.endpoint.trim()
+  const url = URL.canParse(endpoint) ? new URL(endpoint) : undefined
+  const copyable = url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
+  const copied = addressCopy?.endpoint === endpoint ? addressCopy.ok : undefined
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(endpoint)
+      setAddressCopy({ endpoint, ok: true })
+    } catch {
+      setAddressCopy({ endpoint, ok: false })
+    }
+  }
   const currentReport = testing || cancelled ? undefined : report ?? (status.testReport && Date.parse(status.testReport.time) >= testStartedAt ? status.testReport : undefined)
   const historicalReport = currentReport && !reportIsCurrent(currentReport, status)
   const stage = Object.hasOwn(stages, status.message) ? t(stages[status.message as keyof typeof stages]) : status.message
@@ -114,14 +129,24 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
     [/missing config file:.*limiter\.toml/, 'logLimiterHint'],
     [/X-Forwarded-For nor X-Real-IP header is set/, 'logForwardedHint'],
   ] as const
-  return <><RoutingPanel routing={status.routing} fresh={routingFresh && routingCall.current === call} checkedAt={routingCheckedAt} failed={!!pollError}
+  return <><RoutingPanel routing={status.routing} fresh={fresh} checkedAt={routingCheckedAt} failed={!!pollError}
     routeRestore={status.routeRestore} restore={restoreRoutesCall} writable={writable} draft={draft}
     canRefresh={!!call} refresh={() => { setRoutingFresh(false); setRefreshRevision(value => value + 1) }} t={t} />
     <section aria-label={t('serviceTitle')} className="sx-card">
     <div className="sx-header"><h3>{t('serviceTitle')}</h3><span role="status" className="sx-badge" data-phase={status.phase}>{t(labels[status.phase])}</span></div>
     {stage && <p className="sx-muted">{stage}</p>}
     {status.phase === 'failed' && status.setupFailure === 'network' && <p className="sx-note">{t('setupNetworkFailure')}</p>}
-    {status.endpoint && <p style={secondary}>{t('activeEndpoint')}: {status.endpoint}</p>}
+    {endpoint && <div className="sx-endpoint">
+      <div>
+        <p className="sx-muted">{t('activeEndpoint')}</p>
+        <code>{endpoint}</code>
+      </div>
+      {copyable && <div className="sx-actions">
+        <Button variant="outline" size="sm" disabled={!fresh} onClick={() => { void copyAddress() }}>{t('copyEndpoint')}</Button>
+        {status.phase === 'ready' && <a href={docs + t('sharingGuidePath')} target="_blank" rel="noreferrer">{t('sharingGuide')}</a>}
+      </div>}
+      {copied !== undefined && <p role="status" className="sx-muted">{t(copied ? 'endpointCopied' : 'endpointCopyFailed')}</p>}
+    </div>}
     {status.phase === 'needs-setup' && <div className="sx-note">
       <p>{t('setupSummary')}</p><p style={secondary}>{t('setupScope')}</p>
       <p style={secondary}>{t('setupNetworkAdvice')}</p>

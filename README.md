@@ -7,7 +7,7 @@ Add **web search without a search API key by default** to [DeepSeek Harness (DSH
 - **Want free search?** Search through SearXNG, without installing Docker or Python yourself.
 - **Prefer official search?** Keep it and use the optional proxy to help with connectivity and downloads.
 
-**Tested with:** DSH `0.2.1-rc.3`. See [compatibility and test coverage](docs/host-compatibility.md) for other versions and platforms.
+The minimum and recommended host is DSH `0.2.1-alpha.2`. The maintainer also reported using `0.2.1-rc.3`. [Compatibility and test coverage](docs/host-compatibility.md)
 
 ## Install and start
 
@@ -19,11 +19,31 @@ Add **web search without a search API key by default** to [DeepSeek Harness (DSH
 https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.0/dsh-search-proxy-0.5.0.tgz
 ```
 
-**2. Start searching.** Open **Plugins → DSH Search & Proxy** and click **Prepare and start**. Once the service shows **Ready**, choose your engines and language, save, and click **Test search**.
+**2. Start local search.** Open **Plugins → DSH Search & Proxy**. On a fresh setup, **Automatic** chooses local hosting when no instance address is configured. Click **Prepare and start** the first time. When **Search service** shows **Ready**, click **Test search**. A cached runtime starts with the DSH backend.
 
-First use downloads the runtime; later starts reuse the cache. A prepared service starts and stops with the DSH backend. You can also connect an existing SearXNG instance. [CLI installation and more options](docs/reference.md#install-options).
+First use downloads the runtime. The default port is `0`, so the OS chooses an available port and the card shows the actual address. [CLI installation and more options](docs/reference.md#install-options)
 
-![DSH Search & Proxy settings](docs/settings-0.5.0.en.jpg)
+### Connect or share a service
+
+| Goal | Card settings |
+|---|---|
+| Let DSH run SearXNG | Choose **Managed local service**, keep local port `0`, save, and prepare the service. |
+| Connect an existing SearXNG | Choose **Existing instance** and enter the base URL reachable from the DSH backend, such as `http://127.0.0.1:8088` or `https://search.example.com/searxng`. Enable JSON on the instance. Save, then click **Test search**. |
+| Share with apps on the same machine | Set an available fixed local port such as `18080`. Save, wait until the service is ready, and enter its **Active endpoint** in the other app. |
+| Connect from another device | Set up an SSH local port forward to the DSH backend and use the forwarded address. See [the SSH steps](docs/managed-runtime.md#connect-from-another-device). |
+
+The updated card has port shortcuts under **Connection** and a **Copy address** button under **Search service**. In the linked `v0.5.0` release, enter the port under **Advanced settings → Local port** and select the active address to copy it. [Settings in v0.5.0](docs/settings-0.5.0.en.jpg)
+
+### Reference setup
+
+The maintainer uses a managed local service, automatic port selection, the instance's default language, and a selection of 14 web, news, research and reference engines. In the updated card, choose **Search preferences → Engines → Maintainer’s selection**, adjust the selection if needed, and save. The [reference YAML](docs/configuration.md#maintainer-reference-configuration) contains the full example. Engine availability depends on your instance and network.
+
+<details>
+<summary>Preview the updated connection and search settings</summary>
+
+![Local port shortcuts and the maintainer's engine selection in the updated card](docs/settings-connection.en.png)
+
+</details>
 
 ## Just want the proxy?
 
@@ -36,7 +56,7 @@ The proxy is off by default. It may improve connectivity and download speed, dep
 The SearXNG path has no per-search API fee. Model calls and official services retain their own pricing; the plugin's paid fallback is off by default.
 
 - [Engines, languages, existing instances and authentication](docs/configuration.md)
-- [Service lifecycle, downloads, cache and ports](docs/managed-runtime.md)
+- [Service lifecycle and sharing with apps and other devices](docs/managed-runtime.md)
 - [Official fallback, routing and fees](docs/official-fallback.md)
 - [Detailed reference: architecture, troubleshooting and development](docs/reference.md)
 - [Comparison with official search](docs/quality-benchmark.md)
