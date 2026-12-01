@@ -63,19 +63,19 @@ search:
     - html
     - json   # ← 本插件必需
 EOF
-docker run -d --name searxng -p 8080:8080 \
+docker run -d --name searxng -p 127.0.0.1:8080:8080 \
   -v "$PWD/settings.yml:/etc/searxng/settings.yml" \
   searxng/searxng
 ```
 
 本节用于「连接已有实例」模式，默认本地托管无需执行。`-d` 表示容器在后台运行；上述示例未配置自动重启。外部容器由部署者管理，插件不会启停它；本地托管则随插件/DSH 的生命周期自动启停。
 
-若本机 `8080` 被占用，可将映射改为 `-p 8088:8080`，再在插件卡片填写 `http://localhost:8088`；映射右侧仍是容器端口。源码直接启动的实例则修改 `server.port` 并重启服务，详见[配置说明](configuration.zh.md#searxng-服务与端口)。
+若本机 `8080` 被占用，可将映射改为 `-p 127.0.0.1:8088:8080`，再在同机的 DSH 卡片填写 `http://127.0.0.1:8088`。映射右侧是容器端口。[Docker 端口映射](https://docs.docker.com/engine/network/port-publishing/) · [已有实例设置](configuration.zh.md#连接已有实例)
 
 验证 JSON 已启用：
 
 ```sh
-curl "http://localhost:8080/search?q=test&format=json"
+curl "http://127.0.0.1:8080/search?q=test&format=json"
 ```
 
 ### 操作系统与验证范围
@@ -147,7 +147,7 @@ export SEARXNG_BASE_URL="http://localhost:8080"
 | 字段 | GUI 标签 | 环境变量回退 | 说明 |
 |---|---|---|---|
 | `mode` | 服务模式 | — | `auto` 沿用现有地址，没有地址时本地托管；`local` 强制本地；`external` 连接已有实例。 |
-| `managedPort` | 本地端口 | — | 默认 `0` 自动选择空闲端口；指定端口占用时明确报错。 |
+| `managedPort` | 本地端口 | — | 默认 `0` 自动选择空闲端口。固定端口适用于[共用本地服务](managed-runtime.zh.md#与同机应用共用实例)。 |
 | `baseURL` | 实例地址 | `SEARXNG_BASE_URL` | 外部实例基础地址，自动拼接 `/search`；本地模式使用管理器实际地址。 |
 | `engines` | 引擎限制 | — | 按用途分组的多选列表，仍保存为逗号分隔的名称，例如 `bing,duckduckgo`；支持自定义名称。 |
 | `language` | 结果语言 | — | 常用语言下拉列表与自定义代码选项，例如 `zh-CN`、`en`、`ja`。 |

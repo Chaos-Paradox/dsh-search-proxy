@@ -78,7 +78,7 @@ it('does not let a slow old poll overwrite a newer status action', async () => {
 it('shows live readiness and sends restart, test and stop through operator actions', async () => {
   const call = vi.fn(async (method: string): Promise<ServiceResponse> => method === 'testReport' ? report : method === 'stop' ? { ...ready, phase: 'stopped', endpoint: '' } : ready)
   render(<ServicePanel call={call} t={t} writable />)
-  await screen.findByText(`${en.activeEndpoint}: ${ready.endpoint}`)
+  await screen.findByText(ready.endpoint)
   fireEvent.click(screen.getByRole('button', { name: en.serviceTest }))
   await screen.findByText(`${en.serviceTestResult}: 3`)
   expect(screen.getByText('200')).toBeTruthy()
@@ -89,6 +89,25 @@ it('shows live readiness and sends restart, test and stop through operator actio
   fireEvent.click(screen.getByRole('button', { name: en.serviceStop }))
   await screen.findByText(en.serviceStopped)
   expect(screen.getByText('local log')).toBeTruthy()
+})
+
+it('copies the live base URL and provides a manual fallback if clipboard access fails', async () => {
+  const writeText = vi.fn().mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue(undefined)
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  try {
+    render(<ServicePanel call={async () => ready} t={t} writable />)
+    const copy = await screen.findByRole('button', { name: en.copyEndpoint })
+    fireEvent.click(copy)
+    await screen.findByText(en.endpointCopyFailed)
+    fireEvent.click(copy)
+    await screen.findByText(en.endpointCopied)
+    expect(writeText.mock.calls).toEqual([[ready.endpoint], [ready.endpoint]])
+    expect(screen.getByRole('link', { name: en.sharingGuide }).getAttribute('href')).toContain(en.sharingGuidePath)
+  } finally {
+    if (original) Object.defineProperty(navigator, 'clipboard', original)
+    else Reflect.deleteProperty(navigator, 'clipboard')
+  }
 })
 
 it('labels a previous success as historical after restarting on the same port', async () => {

@@ -2,6 +2,31 @@
 
 [English](configuration.md) | 中文
 
+## 在卡片上编辑
+
+打开 **插件 → DSH 搜索与代理**。在「连接设置」选择服务模式，根据模式编辑本地端口或已有实例地址。在「搜索偏好」可选择结果语言、按类别勾选引擎，或在「其他引擎」中输入逗号分隔的名称。新版卡片的「通用网页引擎」和「维护者参考引擎」会替换当前引擎选择，选好后还可以逐项调整。用字段旁的「恢复默认」可重新继承该字段的配置。
+
+点「保存」后再用「测试搜索」验证。引擎和语言对下一次请求生效，本地端口修改会重启托管服务。测试报告使用已保存的设置，展示 HTTP 状态、JSON 和来源数量。想确认 DSH 会话当前选用哪条搜索路由，请看卡片的「智能体 Web 路由与费用」。
+
+## 维护者参考配置
+
+这份示例来自维护者的桌面搜索设置。新用户可在卡片选择「本地自动托管」，本地端口保留 `0`，结果语言选「实例默认」，然后应用「维护者参考引擎」并保存。若你通过文件配置，可将下面的条目写入当前 profile 的 `cordis.patch.yml`。已有同名插件条目时更新其 `config`，保留其他条目，保存后重启 DSH 后端。
+
+```yaml
+- id: web-search-searxng
+  name: dsh-search-proxy
+  config:
+    mode: local
+    managedPort: 0
+    engines: 'google cse,bing,duckduckgo,google,brave,yahoo,google news,bing news,google scholar,arxiv,semantic scholar,github,stackoverflow,wikipedia'
+    authEnabled: false
+    allowOfficialFallback: false
+    allowOfficialApiFallback: false
+    allowOfficialFetchFallback: false
+```
+
+`language` 留空沿用实例默认语言。引擎清单是请求偏好，可用性由 SearXNG 实例、上游和网络决定。遇到来源少或上游超时时，可以减少选中的引擎，或恢复实例默认再测试。
+
 ## 支持的组合
 
 最低宿主仍为未打补丁的 DSH 0.2.1-alpha.2 及标准 base/Web bundle。0.5.0 针对此精确基准验证，本次未重复验证 rc.2 候选，见[发布验证记录](validation-2026-10-25-0.5.0.md)。旧用户需按[改名迁移说明](rename.zh.md)更新包名，包括已保存配置中的显式包名绑定。插件 bundle 必须位于声明 `id: web` 的层之后。0.4.1 将完整 Web config 替换为 `searchProvider: searxng`、`fetchProvider: searxng-http`，插入提供方，并将两种新 API 备用默认关闭。安装本身不写用户层路由；主动确认「恢复插件路由」会保存用户选择。直接调用 `ctx.plugin()` 只注册提供方，调用者需自行配置 `WebRuntime` 路由。
@@ -37,9 +62,19 @@ DSH 按 `dsh.profile.bundles` 顺序应用 bundle，再应用 profile、home、C
 
 本地托管的 `managedPort` 默认 `0`：操作系统分配空闲的回环端口，插件自动同步实际地址，无需手动开启端口或填写地址。若明确指定 `8080` 等端口且已被占用，启动会报错，不会自动换端口；改为 `0` 并保存即可恢复自动分配，也可选择其他空闲固定端口。修改 `managedPort` 并保存会自动重启服务并同步实际地址。
 
-`auto` 沿用已有 `baseURL` 或 `SEARXNG_BASE_URL`。若之前连接手动启动的 8080 服务，可在卡片选择「本地自动托管」（`local`），端口保持 `0`，切换到插件自动管理。外部实例需自行修改监听或容器映射，再在卡片更新 `baseURL`；仅修改外部地址不会改变其服务端口。例如 Docker `-p 8088:8080` 将容器的 8080 暴露在本机 8088，卡片地址应填 `http://localhost:8088`。插件不会启停该外部容器。
+`auto` 沿用已有 `baseURL` 或 `SEARXNG_BASE_URL`。从已有实例切到插件管理时，选「本地自动托管」（`local`），本地端口保持 `0` 并保存。
 
 0.3.0 使用 profile 内的持久缓存，随 DSH 启停，不注册系统开机服务。0.2.1 验证时手动启动的 `/tmp` 实例属于历史测试环境，不是新的自动托管运行环境。
+
+脚本及其他本机客户端可以共用托管服务。参见[取地址、固定端口与验证接口](managed-runtime.zh.md#与同机应用共用实例)。
+
+### 连接已有实例
+
+1. 由实例维护者在 SearXNG 的 `settings.yml` 的 `search.formats` 中加入 `json`，然后重新加载服务。[SearXNG Search API](https://docs.searxng.org/dev/search_api.html)
+2. 在「连接设置」选择「连接已有实例」，把 **DSH 后端能访问的基础地址**填到「实例地址」。例如，同机 Docker 使用 `-p 127.0.0.1:8088:8080` 时填 `http://127.0.0.1:8088`。远程 HTTPS 服务如挂载在子路径和非默认端口，可填 `https://search.example.com:8443/searxng`。插件会追加 `/search`，因此地址填到实例根路径或挂载路径即可。
+3. 如果入口需要请求头鉴权，在「实例鉴权（可选）」填写部署方给出的头名和值。保存后点击「测试搜索」。遇到连接失败，检查 DSH 后端到该地址的网络和端口。遇到 `403`，检查访问权限和 JSON 输出配置。
+
+外部服务的监听端口或容器端口映射由部署者调整。卡片里的「实例地址」用于选择连接目标，底部的 DSH 进程代理端口用于填写 HTTP 或 Mixed 代理。
 
 ## 可选实例鉴权
 

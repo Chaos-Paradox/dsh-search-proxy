@@ -63,14 +63,14 @@ search:
     - html
     - json   # ← required by this plugin
 EOF
-docker run -d --name searxng -p 8080:8080 \
+docker run -d --name searxng -p 127.0.0.1:8080:8080 \
   -v "$PWD/settings.yml:/etc/searxng/settings.yml" \
   searxng/searxng
 ```
 
 This section is for Existing instance mode; default local management needs none of these commands. `-d` runs the container in the background without an automatic restart policy in this example. External containers remain operator-managed; the plugin never starts or stops them. Managed local services follow the plugin/DSH lifecycle.
 
-If host port `8080` is occupied, use `-p 8088:8080` and enter `http://localhost:8088` in the card; the right-hand side remains the container port. A directly launched source instance instead needs a `server.port` change and a service restart; see [configuration notes](configuration.md#searxng-service-and-ports).
+If host port `8080` is occupied, use `-p 127.0.0.1:8088:8080` and enter `http://127.0.0.1:8088` in the DSH card on the same machine. The rightmost value is the container port. [Docker port publishing](https://docs.docker.com/engine/network/port-publishing/) · [Existing instance settings](configuration.md#connect-an-existing-instance)
 
 Verify JSON is enabled:
 
@@ -147,7 +147,7 @@ export SEARXNG_BASE_URL="http://localhost:8080"
 | Field | GUI label | Env fallback | Description |
 |---|---|---|---|
 | `mode` | Service mode | — | `auto` preserves existing endpoints, otherwise manages locally; `local` forces local; `external` uses an existing service. |
-| `managedPort` | Local port | — | Default `0` selects a free port; occupied explicit ports fail visibly. |
+| `managedPort` | Local port | — | Default `0` selects a free port. Use a fixed port to [share the local service](managed-runtime.md#sharing-an-instance-with-local-applications). |
 | `baseURL` | Instance endpoint | `SEARXNG_BASE_URL` | External instance base; managed local mode uses its effective endpoint. |
 | `engines` | Engines / 引擎限制 | — | Grouped multi-select list; stored as comma-separated names, e.g. `bing,duckduckgo`. Custom names are supported. |
 | `language` | Language / 结果语言 | — | Dropdown for common languages plus a custom-code option, e.g. `zh-CN`, `en`, `ja`. |
