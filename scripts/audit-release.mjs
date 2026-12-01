@@ -10,8 +10,9 @@ export function releaseIssues(path, text) {
   if (/\/Users\/[^/\s]+\/|\/home\/[^/\s]+\/|[A-Z]:\\Users\\/i.test(text)) issues.push('development home path')
   if (/public-probe\.invalid|operator-proxy\.example|host-auth-test-secret|searxng-host-[a-z0-9]{6}/i.test(text)) issues.push('test fixture data')
   for (const match of text.matchAll(/(?:127\.0\.0\.1|localhost|\[::1\]):(\d{1,5})(?!\d)/g)) {
-    // Existing SearXNG documentation uses conventional container examples, not observed endpoints.
-    if (!/\.md$/i.test(path) || !['8080', '8088'].includes(match[1])) issues.push('fixed local endpoint')
+    const containerExample = /\.md$/i.test(path) && ['8080', '8088'].includes(match[1])
+    const sharingExample = /^package\/docs\/managed-runtime(?:\.zh)?\.md$/.test(path) && ['18080', '18081'].includes(match[1])
+    if (!containerExample && !sharingExample) issues.push('fixed local endpoint')
   }
   return [...new Set(issues)]
 }

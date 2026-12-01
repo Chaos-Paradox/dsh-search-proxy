@@ -1,7 +1,7 @@
 /** Live operator status, first-use disclosure, bounded activity and a real search report. */
 import { useEffect, useRef, useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { SearchTestReport, ServiceMethod, ServiceStatus } from '../runtime-types.ts'
+import type { PrecheckReport, SearchTestReport, ServiceMethod, ServiceStatus } from '../runtime-types.ts'
 import type { SearxngSearchCardFace } from './searxng-search-card-controller.ts'
 import type { SearxngSearchSettingsLocaleKey } from './locales.ts'
 import { RoutingPanel } from './RoutingPanel.tsx'
@@ -27,6 +27,7 @@ function reportIsCurrent(report: SearchTestReport, status: ServiceStatus): boole
 const failureLabels = { configuration: 'testConfiguration', authentication: 'testAuthentication', connection: 'testConnection', http: 'testHttpFailure', response: 'testResponse', cancelled: 'testCancelled' } as const
 const verificationLabels = { sha256: 'verifyHash', 'tool-managed': 'verifyTool', 'package-index': 'verifyPackages' } as const
 const secondary = { fontSize: 'var(--dsh-content-font-size-secondary, 13px)', color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 }
+const docs = 'https://github.com/Chaos-Paradox/dsh-search-proxy/blob/main/docs/'
 
 export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writable }: {
   call: SearxngSearchCardFace['serviceCall']; restoreRoutesCall?: SearxngSearchCardFace['restoreRoutesCall']; draft?: boolean
@@ -44,10 +45,12 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
   const [testStartedAt, setTestStartedAt] = useState(0)
   const [cancelled, setCancelled] = useState(false)
   const [pending, setPending] = useState<ServiceMethod | undefined>()
+  const [precheck, setPrecheck] = useState<PrecheckReport | undefined>()
   const [recordOpen, setRecordOpen] = useState(false)
   const [reportOpen, setReportOpen] = useState(false)
   const [confirmCleanup, setConfirmCleanup] = useState(false)
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const [addressCopy, setAddressCopy] = useState<{ endpoint: string; ok: boolean }>()
   const lifetime = useRef<AbortController | undefined>(undefined)
   const testController = useRef<AbortController | undefined>(undefined)
   useEffect(() => {
@@ -75,7 +78,7 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
     document.addEventListener('visibilitychange', refresh)
     return () => { window.removeEventListener('focus', refresh); document.removeEventListener('visibilitychange', refresh) }
   }, [])
-  const action = async (method: 'prepare' | 'restart' | 'stop' | 'cleanup' | 'testReport') => {
+  const action = async (method: 'prepare' | 'restart' | 'stop' | 'cleanup' | 'testReport' | 'precheck' | 'clearLogs') => {
     const controller = lifetime.current
     if (!call || !controller) return
     setPending(method); setError(''); setCopyState('idle')
@@ -90,12 +93,26 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
       if (typeof next !== 'number' && 'phase' in next) {
         if (revision === statusRevision.current) { routingCall.current = call; setStatus(next); setRoutingFresh(true); setRoutingCheckedAt(Date.now()); setPollError('') }
       }
+      else if (typeof next !== 'number' && 'targets' in next) setPrecheck(next)
       else if (typeof next !== 'number') setReport(next)
     } catch (e) { if (!controller.signal.aborted) setError(operation.signal.aborted ? t('testCancelled') : String(e)) }
     finally { if (!controller.signal.aborted) { setPending(undefined); testController.current = undefined } }
   }
   const busy = pending !== undefined
   const testing = pending === 'testReport'
+  const fresh = routingFresh && routingCall.current === call
+  const endpoint = status.endpoint.trim()
+  const url = URL.canParse(endpoint) ? new URL(endpoint) : undefined
+  const copyable = url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash
+  const copied = addressCopy?.endpoint === endpoint ? addressCopy.ok : undefined
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(endpoint)
+      setAddressCopy({ endpoint, ok: true })
+    } catch {
+      setAddressCopy({ endpoint, ok: false })
+    }
+  }
   const currentReport = testing || cancelled ? undefined : report ?? (status.testReport && Date.parse(status.testReport.time) >= testStartedAt ? status.testReport : undefined)
   const historicalReport = currentReport && !reportIsCurrent(currentReport, status)
   const stage = Object.hasOwn(stages, status.message) ? t(stages[status.message as keyof typeof stages]) : status.message
@@ -112,16 +129,37 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
     [/missing config file:.*limiter\.toml/, 'logLimiterHint'],
     [/X-Forwarded-For nor X-Real-IP header is set/, 'logForwardedHint'],
   ] as const
-  return <><RoutingPanel routing={status.routing} fresh={routingFresh && routingCall.current === call} checkedAt={routingCheckedAt} failed={!!pollError}
+  return <><RoutingPanel routing={status.routing} fresh={fresh} checkedAt={routingCheckedAt} failed={!!pollError}
     routeRestore={status.routeRestore} restore={restoreRoutesCall} writable={writable} draft={draft}
     canRefresh={!!call} refresh={() => { setRoutingFresh(false); setRefreshRevision(value => value + 1) }} t={t} />
     <section aria-label={t('serviceTitle')} className="sx-card">
     <div className="sx-header"><h3>{t('serviceTitle')}</h3><span role="status" className="sx-badge" data-phase={status.phase}>{t(labels[status.phase])}</span></div>
     {stage && <p className="sx-muted">{stage}</p>}
-    {status.endpoint && <p style={secondary}>{t('activeEndpoint')}: {status.endpoint}</p>}
+    {status.phase === 'failed' && status.setupFailure === 'network' && <p className="sx-note">{t('setupNetworkFailure')}</p>}
+    {endpoint && <div className="sx-endpoint">
+      <div>
+        <p className="sx-muted">{t('activeEndpoint')}</p>
+        <code>{endpoint}</code>
+      </div>
+      {copyable && <div className="sx-actions">
+        <Button variant="outline" size="sm" disabled={!fresh} onClick={() => { void copyAddress() }}>{t('copyEndpoint')}</Button>
+        {status.phase === 'ready' && <a href={docs + t('sharingGuidePath')} target="_blank" rel="noreferrer">{t('sharingGuide')}</a>}
+      </div>}
+      {copied !== undefined && <p role="status" className="sx-muted">{t(copied ? 'endpointCopied' : 'endpointCopyFailed')}</p>}
+    </div>}
     {status.phase === 'needs-setup' && <div className="sx-note">
       <p>{t('setupSummary')}</p><p style={secondary}>{t('setupScope')}</p>
+      <p style={secondary}>{t('setupNetworkAdvice')}</p>
       {components}
+    </div>}
+    {['needs-setup', 'failed'].includes(status.phase) && <div style={{ margin: '8px 0' }}>
+      <Button variant="outline" size="sm" disabled={!call || busy} onClick={() => { void action('precheck') }}>{t(pending === 'precheck' ? 'precheckRunning' : 'precheckButton')}</Button>
+      {precheck && <>
+        <p style={{ ...secondary, marginTop: 8 }}>{t('precheckHint')}</p>
+        <ul style={{ ...secondary, margin: '4px 0', paddingLeft: 20 }}>{precheck.targets.map(target => <li key={target.name}>
+          <strong>{t(target.ok ? 'precheckOk' : 'precheckFailed')}</strong>{' · '}{target.name}{' · '}{target.detail}{' · '}{target.elapsedMs}{' ms'}
+        </li>)}</ul>
+      </>}
     </div>}
     <div className="sx-actions">
       {status.phase !== 'external' && <>
@@ -135,10 +173,14 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
     {(error || pollError) && <p role="alert">{error || pollError}</p>}
     <div className="sx-diagnostics">
     <details open={recordOpen} onToggle={event => setRecordOpen(event.currentTarget.open)}>
-      <summary>{t('serviceLogs')}</summary><p style={secondary}>{t('activitySession')}</p>
+      <summary>{t('serviceLogs')}</summary><p style={secondary}>{t(status.logStorage ? 'activityRetention' : 'activitySession')}</p>
+      {status.logStorage && <>
+        <p style={secondary}>{t('logStorageUsage')}: {Math.ceil(status.logStorage.bytes / 1024)} / {Math.ceil(status.logStorage.maxBytes / 1024)} KiB</p>
+        {status.logStorage.failed && <p role="status" style={secondary}>{t('logStorageFailed')}</p>}
+      </>}
       {(status.activities ?? []).length ? <ol style={{ ...secondary, paddingLeft: 20 }}>
         {status.activities!.map((event, index) => <li key={event.time + index} style={{ margin: '10px 0' }}>
-          <time>{new Date(event.time).toLocaleTimeString()}</time>{' · '}<strong>{t(activityLabels[event.kind])} {event.subject}</strong>
+          <time>{new Date(event.time).toLocaleString()}</time>{' · '}<strong>{t(activityLabels[event.kind])} {event.subject}</strong>
           {event.detail && <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '4px 0', font: 'inherit' }}>{eventDetail(event)}</pre>}
         </li>)}
       </ol> : <p style={secondary}>{t('activityEmpty')}</p>}
@@ -151,6 +193,8 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
         void navigator.clipboard?.writeText(activityText + '\n\n' + status.logs).then(() => setCopyState('copied'), () => setCopyState('failed'))
         if (!navigator.clipboard) setCopyState('failed')
       }}>{t(copyState === 'copied' ? 'copiedLog' : 'copyLog')}</Button>
+      {status.logStorage && <Button variant="outline" size="sm" disabled={!call || busy || !writable}
+        onClick={() => { void action('clearLogs') }}>{t('clearSavedLogs')}</Button>}
       {copyState === 'failed' && <p style={secondary}>{t('copyFailed')}</p>}
     </details>
     <details open={reportOpen} onToggle={event => setReportOpen(event.currentTarget.open)} style={{ marginTop: 10 }}>
