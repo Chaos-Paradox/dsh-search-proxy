@@ -10,6 +10,7 @@
 |---|---|---|
 | 最低支持版 | 未打补丁的 DSH `0.2.1-alpha.2` | 后续更新持续回归；提高最低要求需明确记录兼容性破坏与升级路径，不在修补版中悄悄修改。 |
 | 推荐版 | 当前同为 `0.2.1-alpha.2` | 新版通过真实宿主、发布包和设置页验证后，才更新推荐版。 |
+| 已验证候选目标 | DSH `0.4.0-rc.1`（`0.5.2` 在未打补丁的标签源码 `a27af8b2726eccfcbdbffc1c79b5100248bb81bc` 与官方桌面运行时上验证；未晋升推荐版） | 最低版与推荐版保持 `0.2.1-alpha.2`；候选证据与兼容边界见下节及 [0.5.2 验证记录](validation-2026-12-29-0.5.2.md)。 |
 | 新版使用反馈 | DSH `0.2.1-rc.3`，维护者于 2026-10-26 反馈实测通过（未晋升推荐版） | 具体反馈与证据范围见下节；扩大正式验证矩阵前仍需补齐精确构建和检查记录。 |
 | 上游开发分支 | 不作为支持承诺 | 可选观察任务；每次固定实际提交。失败用于提前发现接口变化，不自动放宽依赖或阻断基准版发布。 |
 
@@ -22,7 +23,17 @@
 - 提交：`d743267388641bc76f17c45ce8b4c231aed1d32c`
 - 使用标准 base/Web bundle，不打宿主补丁，不使用兼容性豁免。
 
-当前 DSH peer 范围为 `>=0.2.1-alpha.2 <0.3.0`，开发依赖固定在 `0.2.1-alpha.2` 列车。这个范围是安装声明，不是范围内所有版本均已测试的承诺。`@deepseek-ai/cordis` 等独立版本包按其自身发布版本处理。检查当前事实时，以 `package.json` 和具体构建的验证记录为准。
+当前 DSH `@deepseek-ai/dsh-*` peer 范围为 `>=0.2.1-alpha.2 <=0.4.0-rc.1`，`@deepseek-ai/cordis` peer 范围为 `>=4.0.5-alpha.1 <5.0.0`；开发依赖仍固定在 `0.2.1-alpha.2` 列车（Cordis `~4.0.5-alpha.1`）以保护基准构建。刻意不声明 `engines.dsh`，使两代宿主都按同一份 peer 列表判定兼容性。这个范围是安装声明，不是范围内所有版本均已测试的承诺。检查当前事实时，以 `package.json` 和具体构建的验证记录为准。
+
+### 已验证候选目标：DSH 0.4.0-rc.1（插件 0.5.2）
+
+`0.5.2` 在真实宿主验证后扩展 peer 声明以包含 `0.4.0-rc.1`，针对已核实的公开接口变化做双版本兼容，不提高最低要求、不使用版本豁免：
+
+- 根上下文改用 `ctx[Symbol.for('cordis.root')]`（`0.2.2-rc.2` Cordis 变更），`rootContextOf` 在 `0.2.1-alpha.2` 回退旧 `.root` 属性。
+- 测试上下文在支持时用 `ProfileContext.overlayPaths`（`0.2.2-rc.3`），旧宿主继续用 `overlays`。DSH `0.4.0-rc.1` 的公开 `configEditor` 会把 home 覆盖项写回 home 补丁（并删除与 bundle 继承值一致的冗余 home 路由覆盖）；启动命令行 overlay 仍阻止写入并返回阻挡结果。`0.2.1-alpha.2` 与 `0.2.1-rc.2` 对 home／overlay 写入均拒绝。确认界面文案已说明两种行为。
+- 客户端卡片在声明了 `plugins.bundle.config` 的宿主（DSH `0.4.0-rc.1`）注册到 bundle 详情页（key 为 `dsh-search-proxy`），在旧宿主回退 `plugins.item`（id 为 `web-search-searxng`）。
+- 显式开启的抓取备用接受 `0.2.2-rc.1` 新增的 7 个传输错误码（`WEB_FETCH_DNS_FAILED` 等）以及原 `WEB_FETCH_TIMEOUT`、`WEB_PROVIDER_ERROR`；URL、重定向、内容类型与大小等安全策略拒绝仍绝不触发付费重试。
+- 直连官方 API 备用同时兼容新版按操作拆分的配置字段（`searchBaseURL`／`searchApiKeyEnv`、`fetchBaseURL`／`fetchApiKeyEnv`）与旧 `baseURL`／`apiKeyEnv`。`0.4.0-rc.1` 仍无 `web.searchWithProvider`，旧 `allowOfficialFallback` 仍按能力缺失明确失败、不发官方请求；付费 API 开关默认全部关闭。
 
 ### DSH 0.2.1-rc.3 使用反馈（2026-10-26）
 
@@ -96,7 +107,7 @@ SEARXNG_BASE_URL=http://127.0.0.1:8080 pnpm run test:e2e
 
 1. 读取上游发布说明，重点检查 `ctx.web`、settings、credentials、subprocess、client 注入、RPC 和 bundle 机制。记录候选精确版本／标签／提交。
 2. 在隔离宿主与 profile 中安装同一插件 tarball；候选不得改写基准宿主或真实用户配置。必要时用候选宿主的依赖做单独类型／构建检查，不能靠混用发布列车绕过 peer 问题。
-3. 扩展真实组合测试为版本矩阵。当前 `tests/host-composition.mjs` 默认固定基准 `0.2.1-alpha.2`，可通过环境变量指定精确候选运行时，并断言目标没有 `searchWithProvider`；增加目标时核对版本与能力预期，并保持原基准用例。仅删除断言、跳过失败测试或改版本号不算兼容修复。
+3. 扩展真实组合测试为版本矩阵。当前 `tests/host-composition.mjs` 默认固定基准 `0.2.1-alpha.2`，只运行其 `targets` 表中显式审计的目标（由 `DSH_EXPECTED_VERSION` 选择）；源码 checkout 用 `DSH_SOURCE_ROOT`，打包运行时（普通文件系统下含 `node_modules` 的 `dsh` 目录，不在 `app.asar` 内）用 `DSH_RUNTIME_ROOT`。`targets` 表逐版本记录能力预期（`explicitSearch`、`overlayPaths`、`homeOverrideEditable`、`modernApis`）并保持原基准用例。macOS 上构建宿主源码须进入物理路径（`cd -P`）运行，避免 `/tmp` 软链接路径拆分 `tsrs` 模块身份。仅删除断言、跳过失败测试或改版本号不算兼容修复。
 4. 对最低版和候选分别执行组合、发布包、Web 卡片与相关生命周期验证。候选如支持新的可选接口，分别测试成功路径和旧宿主的缺失能力路径。
 5. 通过后更新本文件的版本角色、README、配置说明和必要的 peer 声明，留下新验证记录；未通过则记录未支持或受限的具体行为。
 

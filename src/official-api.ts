@@ -16,12 +16,22 @@ function aborted(signal?: AbortSignal): void {
   if (signal?.aborted) throw new WebError('Official request cancelled', 'WEB_ABORTED')
 }
 
-/** Uses the rc.2 API section when present; older hosts use the documented endpoint and shared key reference. */
+/**
+ * Uses the host's API section when present; older hosts use the documented endpoint and shared key reference.
+ * DSH >= 0.2.2-alpha.2 names per-operation fields (`searchBaseURL`/`searchApiKeyEnv`,
+ * `fetchBaseURL`/`fetchApiKeyEnv`); earlier releases used `baseURL`/`apiKeyEnv`.
+ * Each `prepareOfficialApi(ctx, operation)` call resolves that operation's endpoint and credential reference.
+ */
 export async function prepareOfficialApi(ctx: Context, operation: 'search' | 'fetch' = 'search'): Promise<OfficialApi> {
   const config = hostConfiguration(ctx, 'web-deepseek-api', false) ?? {}
+  const ownBase = operation === 'search' ? config.searchBaseURL : config.fetchBaseURL
+  const ownRef = operation === 'search' ? config.searchApiKeyEnv : config.fetchApiKeyEnv
+  const baseField = typeof ownBase === 'string' && ownBase.trim() ? ownBase : config.baseURL
+  const refName = typeof ownRef === 'string' && ownRef.trim() ? ownRef
+    : typeof config.apiKeyEnv === 'string' && config.apiKeyEnv.trim() ? config.apiKeyEnv : 'DEEPSEEK_API_KEY'
   let base: URL
   try {
-    base = new URL(typeof config.baseURL === 'string' ? config.baseURL : DEFAULT_BASE_URL)
+    base = new URL(typeof baseField === 'string' && baseField.trim() ? baseField : DEFAULT_BASE_URL)
     if (!['https:', 'http:'].includes(base.protocol) || base.username || base.password || base.search || base.hash) throw new Error()
   } catch { throw new WebError('Invalid official Search/Fetch API configuration', 'WEB_PROVIDER_ERROR') }
   const baseURL = base.href.replace(/\/+$/, '')
@@ -35,7 +45,7 @@ export async function prepareOfficialApi(ctx: Context, operation: 'search' | 'fe
       if (!validAuthHeaderValue(token)) throw new Error()
       headers = { 'x-dsh-auth-token': token }
     } else {
-      const ref = credentialRef(typeof config.apiKeyEnv === 'string' ? config.apiKeyEnv : 'DEEPSEEK_API_KEY')
+      const ref = credentialRef(refName)
       const credentials = ctx.get('credentials')
       const key = typeof config.apiKey === 'string' && config.apiKey ? config.apiKey
         : credentials ? (await credentials.resolve(ref))?.value : launchEnvironmentOf(ctx).get(ref)?.value
@@ -44,19 +54,19 @@ export async function prepareOfficialApi(ctx: Context, operation: 'search' | 'fe
     }
   } catch { throw new WebError('Official Search/Fetch API credentials are unavailable; configure the DeepSeek API key or account', 'WEB_PROVIDER_CREDENTIAL_MISSING') }
 
-  async function request(operation: 'search' | 'fetch', body: object, signal?: AbortSignal): Promise<unknown> {
+  async function request(op: 'search' | 'fetch', body: object, signal?: AbortSignal): Promise<unknown> {
     aborted(signal)
     const timeout = AbortSignal.timeout(20_000)
     const combined = signal ? AbortSignal.any([signal, timeout]) : timeout
     let response: Response
     try {
-      response = await fetch(`${baseURL}/${operation}`, { method: 'POST', redirect: 'error', signal: combined,
+      response = await fetch(`${baseURL}/${op}`, { method: 'POST', redirect: 'error', signal: combined,
         headers: { ...headers, 'content-type': 'application/json', accept: 'application/json', 'user-agent': 'dsh-search-proxy' },
         body: JSON.stringify(body) })
       aborted(signal)
       if (!response.ok) {
         await response.body?.cancel()
-        throw new WebError(`Official ${operation} API failed (HTTP ${response.status})`, 'WEB_PROVIDER_ERROR')
+        throw new WebError(`Official ${op} API failed (HTTP ${response.status})`, 'WEB_PROVIDER_ERROR')
       }
       const reader = response.body?.getReader()
       if (!reader) throw new Error()

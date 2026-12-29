@@ -1,6 +1,6 @@
 # 0.5.1 发布说明草案
 
-状态：版本准备，尚未发布。已发布的 [`v0.5.0`](https://github.com/Chaos-Paradox/dsh-search-proxy/releases/tag/v0.5.0)、原始标签、安装包与校验和保持不变；本批改动使用新版本 `0.5.1`，不替换旧资产。
+状态：已被 `0.5.2` 取代，不再按 `0.5.1` 发布。`0.5.1` 曾合入 `main` 但未打标签或发布 Release，且其 peer 声明会阻止 DSH `0.4.0-rc.1` 加载；这些改动连同 DSH `0.4.0-rc.1` 兼容修复一并作为 `0.5.2` 发布。以下历史准备记录保持原文。已发布的 [`v0.5.0`](https://github.com/Chaos-Paradox/dsh-search-proxy/releases/tag/v0.5.0)、原始标签、安装包与校验和保持不变。
 
 ## 本版改动
 

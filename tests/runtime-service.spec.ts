@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { SearxngSearchProvider } from '../src/provider.ts'
-import { SearxngRuntimeService } from '../src/runtime-service.ts'
+import { rootContextOf, SearxngRuntimeService } from '../src/runtime-service.ts'
 import type { ServiceOptions } from '../src/runtime-service.ts'
 import WebRuntime from '@deepseek-ai/dsh-web'
 import * as plugin from '../src/index.ts'
@@ -71,6 +71,20 @@ describe('runtime dependency ordering', () => {
     await ctx.plugin(ctx => { ctx.provide('subprocess', { spawn: vi.fn() } as unknown as Context['subprocess']) })
     await vi.waitFor(() => expect(managed.start).toHaveBeenCalledTimes(2))
     await ctx.fiber.dispose()
+  })
+
+  it('resolves root context through the Cordis symbol key without reading removed string properties', async () => {
+    const legacyRoot = new Context()
+    const marker = {} as Context
+    try {
+      await legacyRoot.plugin(async child => {
+        Reflect.set(child, Symbol.for('cordis.root'), marker)
+        expect(rootContextOf(child)).toBe(marker)
+        // Remove the symbol again to verify the legacy `.root` fallback on older Cordis.
+        Reflect.deleteProperty(child, Symbol.for('cordis.root'))
+        expect(rootContextOf(child)).toBe(legacyRoot)
+      })
+    } finally { await legacyRoot.fiber.dispose() }
   })
 
   it('uses an existing endpoint without waiting for a process service', async () => {

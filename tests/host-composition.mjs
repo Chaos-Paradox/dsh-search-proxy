@@ -17,7 +17,11 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const host = process.env.DSH_SOURCE_ROOT ?? resolve(root, '../deepseek-harness')
 const runtime = process.env.DSH_RUNTIME_ROOT
 const expectedVersion = process.env.DSH_EXPECTED_VERSION ?? '0.2.1-alpha.2'
-const targets = { '0.2.1-alpha.2': { explicitSearch: false }, '0.2.1-rc.2': { explicitSearch: false } }
+const targets = {
+  '0.2.1-alpha.2': { explicitSearch: false, overlayPaths: false, homeOverrideEditable: false, modernApis: false },
+  '0.2.1-rc.2': { explicitSearch: false, overlayPaths: false, homeOverrideEditable: false, modernApis: true },
+  '0.4.0-rc.1': { explicitSearch: false, overlayPaths: true, homeOverrideEditable: true, modernApis: true },
+}
 assert.ok(Object.hasOwn(targets, expectedVersion), 'Select an explicitly audited host target')
 const anchor = runtime ? join(runtime, 'node_modules/@deepseek-ai/dsh/package.json') : join(host, 'apps/cli/package.json')
 const requireHost = createRequire(runtime ? join(runtime, 'package.json') : join(host, 'packages/boot/app-boot/package.json'))
@@ -69,7 +73,7 @@ async function fixture(t, { user = [], home = [], overlays = [], selected = true
         async search(request) { officialCalls.push({ id, request }); return { sources: [{ url: `https://${id}.test/` }], truncated: false } },
       })
       for (const id of ['http', 'previous-fetch']) ctx.web.registerFetchProvider({
-        id, available: () => true, async fetch() { return { status: 200, content: id } },
+        id, available: () => true, async fetch(request) { return { url: request.url, statusCode: 200, body: { kind: 'text', content: id }, truncated: false } },
       })
     },
   }
@@ -93,8 +97,11 @@ async function fixture(t, { user = [], home = [], overlays = [], selected = true
   writeFileSync(join(temporary, 'cordis.patch.yml'), JSON.stringify(home))
   const loaded = app.loadProfileDirectory('test', dir, anchor)
   assert.deepEqual(loaded.skippedBundles, [])
+  const overlayPaths = overlays.length === 0 ? [] : [join(temporary, 'overlay-0.yml')]
+  if (overlayPaths[0]) writeFileSync(overlayPaths[0], JSON.stringify(overlays))
+  const overlayFields = targets[expectedVersion].overlayPaths ? { overlayPaths } : { overlays }
   const profile = { name: 'test', dir, patchPath: join(dir, 'cordis.patch.yml'), installAnchor: anchor,
-    cwd: temporary, home: temporary, overlays, startedBundles: loaded.layers.map(layer => layer.packageName), telemetryDisabledEnv: undefined }
+    cwd: temporary, home: temporary, ...overlayFields, startedBundles: loaded.layers.map(layer => layer.packageName), telemetryDisabledEnv: undefined }
   const resolution = await app.createRuntimeResolution({ profile: loaded, home: temporary, installAnchor: anchor })
   ctx = await app.boot('test', join(dir, 'cordis.yml'), app.readProfilePatches('test', profile), async ctx => {
     ctx.provide('profileContext', profile)
@@ -109,6 +116,7 @@ async function fixture(t, { user = [], home = [], overlays = [], selected = true
   assert.equal(typeof ctx.web.searchWithProvider === 'function', targets[expectedVersion].explicitSearch, 'Public capabilities must match the audited host target')
   const reload = () => ctx.hmr.runExclusive(() => app.reconcileProfilePatches(ctx, app.readProfilePatches('test', profile), 'test'))
   return { ctx, dir, profile, endpoint, seen, seenHeaders, officialCalls, initialUser, reload,
+    homePath: join(temporary, 'cordis.patch.yml'), homeInitial: JSON.stringify(home),
     fail: () => { status = 503 },
     row: id => [...ctx.loader.entries()].find(entry => entry.options.id === id),
   }
@@ -137,14 +145,20 @@ test('operator report is reachable through the real shared API gateway after loa
   const { default: Gateway } = runtime ? await hostModule('@deepseek-ai/dsh-api-gateway') : await import(pathToFileURL(join(host, 'packages/api/gateway/lib/index.js')).href)
   await f.ctx.plugin({ inject: connection.inject, apply: connection.apply })
   await f.ctx.plugin(Registry)
-  if (runtime) await f.ctx.plugin((await hostModule('@deepseek-ai/dsh-api-remote-access')).default)
+  const modernApis = targets[expectedVersion].modernApis
+  if (modernApis) {
+    const remoteAccess = runtime
+      ? await hostModule('@deepseek-ai/dsh-api-remote-access')
+      : await import(pathToFileURL(join(host, 'packages/api/remote-access/lib/index.js')).href)
+    await f.ctx.plugin(remoteAccess.default)
+  }
   await f.ctx.plugin(Gateway)
   const handler = f.ctx.connection.createSharedFetchHandler('/api')
   const method = 'searxngRuntime/testReport'
   const response = await handler.fetch(new Request(`http://localhost/api/${method}`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ type: 'client-request', rpcId: 'report-check', method, payload: { args: {} } }),
-  }), runtime ? f.ctx.connection.browserPeer : undefined)
+  }), modernApis ? f.ctx.connection.browserPeer : undefined)
   assert.equal(response.status, 200, 'The report route must be claimed, not return HTTP 404')
   const envelope = await response.json()
   assert.equal(envelope.result.ok, true, JSON.stringify(envelope))
@@ -155,7 +169,7 @@ test('operator report is reachable through the real shared API gateway after loa
     const response = await handler.fetch(new Request(`http://localhost/api/${method}`, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ type: 'client-request', rpcId: 'consent-check', method, payload: { args } }),
-    }), runtime ? f.ctx.connection.browserPeer : undefined)
+    }), modernApis ? f.ctx.connection.browserPeer : undefined)
     assert.equal(response.status, 200)
     return (await response.json()).result
   }
@@ -212,13 +226,24 @@ test('explicit restoration uses the public editor, preserves saved paid permissi
   assert.deepEqual(f.officialCalls, [])
 })
 
-for (const layer of ['home', 'overlays']) test(`${layer} route override refuses restoration before persistence`, async t => {
+for (const layer of ['home', 'overlays']) test(`${layer} route override follows host editor persistence and blocking rules`, async t => {
   const f = await fixture(t, { [layer]: [{ id: 'web', config: { searchProvider: 'deepseek-official', fetchProvider: 'http' } }] })
   const before = readFileSync(f.profile.patchPath, 'utf8')
   const service = f.ctx.searxngRuntime
   const result = await service.restoreRoutes(service.status().routeRestore.revision)
-  assert.equal(result.outcome, 'blocked')
   assert.equal(readFileSync(f.profile.patchPath, 'utf8'), before)
+  if (layer === 'home' && targets[expectedVersion].homeOverrideEditable) {
+    assert.equal(result.outcome, 'restored')
+    // The public editor drops a home config override that now matches the inherited bundle config.
+    const webOverrides = parse(readFileSync(f.homePath, 'utf8')).filter(row => row.id === 'web' && row.config !== undefined)
+    assert.equal(webOverrides.length, 0)
+    assert.equal(result.routing.searchProvider, 'searxng')
+    assert.equal(result.routing.fetchProvider, 'searxng-http')
+    assert.deepEqual(result.routing.fallback, { searchApi: false, fetchApi: false, legacySearch: false })
+    return
+  }
+  assert.equal(result.outcome, 'blocked')
+  assert.equal(readFileSync(f.homePath, 'utf8'), f.homeInitial)
   assert.equal(result.routing.searchProvider, 'deepseek-official')
   assert.equal(result.routing.fetchProvider, 'http')
 })
@@ -230,7 +255,7 @@ test('route cost snapshot follows saved permissions and actual dispatch through 
   assert.deepEqual(snapshot().fallback, { searchApi: true, fetchApi: true, legacySearch: false })
   await f.ctx.settings.update('web-search-searxng', { allowOfficialApiFallback: false, allowOfficialFetchFallback: false })
   const setRoutes = async (searchProvider, fetchProvider) => {
-    if (runtime) await f.ctx.settings.update('web', { searchProvider, fetchProvider })
+    if (targets[expectedVersion].modernApis) await f.ctx.settings.update('web', { searchProvider, fetchProvider })
     else {
       const rows = parse(readFileSync(f.profile.patchPath, 'utf8')).filter(row => row.id !== 'web')
       rows.push({ id: 'web', config: { searchProvider, fetchProvider } })
@@ -373,7 +398,7 @@ test('bundle enable/disable restores arbitrary earlier routes, retains settings,
   const saved = readFileSync(f.profile.patchPath, 'utf8')
   assert.equal((await f.ctx.pluginManager.setBundleEnabled('dsh-search-proxy', false)).application, 'applied')
   assert.match((await f.ctx.web.search({ query: 'disabled' })).sources[0].url, /previous-search/)
-  assert.equal((await f.ctx.web.fetch({ url: 'https://fetch.test' })).content, 'previous-fetch')
+  assert.equal((await f.ctx.web.fetch({ url: 'https://fetch.test' })).body.content, 'previous-fetch')
   assert.equal(readFileSync(f.profile.patchPath, 'utf8'), saved)
   assert.equal((await f.ctx.pluginManager.setBundleEnabled('dsh-search-proxy', true)).application, 'applied')
   await f.ctx.web.search({ query: 're-enabled' })
@@ -495,8 +520,21 @@ test('remembered proxy restores on bundle enable, stays off after an explicit of
   assert.deepEqual(Object.fromEntries(names.map(name => [name, process.env[name]])), originalEnv)
 })
 
-for (const layer of ['home', 'overlays']) test(`${layer} settings override rejects a card write without altering the profile`, async t => {
+for (const layer of ['home', 'overlays']) test(`${layer} settings override keeps explicit higher-layer semantics without altering the profile`, async t => {
   const f = await fixture(t, { [layer]: [{ id: 'web-search-searxng', config: { language: 'ja', allowOfficialFallback: false } }] })
+  if (layer === 'home' && targets[expectedVersion].homeOverrideEditable) {
+    // DSH 0.4 writes a card edit through to the overriding home patch, leaving the profile patch untouched.
+    await f.ctx.settings.update('web-search-searxng', { language: 'en' })
+    assert.equal(readFileSync(f.profile.patchPath, 'utf8'), f.initialUser)
+    const homeText = readFileSync(f.homePath, 'utf8')
+    assert.notEqual(homeText, f.homeInitial)
+    const homeRows = parse(homeText)
+    assert.equal(homeRows.find(row => row.id === 'web-search-searxng')?.config?.language, 'en')
+    assert.equal(homeRows.find(row => row.id === 'web-search-searxng')?.config?.allowOfficialFallback, false)
+    assert.equal(f.ctx.settings.describe({ redactSecrets: true }).find(row => row.ns === 'web-search-searxng')?.value?.language, 'en')
+    return
+  }
   await assert.rejects(f.ctx.settings.update('web-search-searxng', { language: 'en' }), /overridden by a home patch or command-line overlay/)
   assert.equal(readFileSync(f.profile.patchPath, 'utf8'), f.initialUser)
+  if (layer === 'overlays') assert.equal(readFileSync(f.homePath, 'utf8'), f.homeInitial)
 })
