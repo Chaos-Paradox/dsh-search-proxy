@@ -5,7 +5,8 @@
 ## 发布物与环境
 
 - `dsh-search-proxy-0.5.3.tgz` 与市场使用的 `dsh-search-proxy.tgz` 字节一致，SHA-256 均为 `b7c60436f0ccf025ddc536629331277f95abba7af6daaf776bbfb2bdf8795c25`。独立目录两次打包结果相同，包内 36 个文件通过发布审计。
-- 本地为 macOS 27.2.1 arm64，Node v24.22.3，pnpm 11.7.0。浏览器使用 Playwright 1.61.1 与 Chromium headless shell 1228。
+- 本地为 macOS 27.2.1 arm64，pnpm 11.7.0。类型、单元、构建复查及宿主验收使用 Node v24.22.3。实际安装并发布的包使用 Node v26.8.2 打包。浏览器使用 Playwright 1.61.1 与 Chromium headless shell 1228。
+- 在最终代码上用 Node v26.8.2 重新打包，与安装包逐字节相同。Node v24.22.3 的 gzip 字节不同，两份未压缩 tar 的 SHA-256 均为 `86b802bb4a02665101723867b8dc5717d2a4e5e01085321a25dca2c2b0f02a4f`。核对下载文件请使用上方压缩包的哈希。
 - [合并代码的 GitHub Actions](https://github.com/Chaos-Paradox/dsh-search-proxy/actions/runs/52558429221) 在 Ubuntu、macOS、Windows 的 Node 24 上全部通过，包括构建、打包审计和不依赖真实引擎返回结果的托管生命周期检查。
 
 ## 组合测试
