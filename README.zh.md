@@ -7,7 +7,7 @@
 - **想用免费搜索：** 通过 SearXNG 搜索网页，不用自己装 Docker 或 Python。
 - **想继续用官方搜索：** 也可以只用代理功能，帮助 DSH 联网和下载。
 
-最低支持版和推荐版为 DSH `0.2.1-alpha.2`。`0.5.2` 同时验证支持未打补丁的 DSH `0.4.0-rc.1`（上游标签源码与官方桌面运行时）。另有维护者在 `0.2.1-rc.3` 的使用反馈。[兼容与验证范围](docs/host-compatibility.zh.md)
+最低支持版和推荐版为 DSH `0.2.1-alpha.2`。`0.5.3` 同时验证支持未打补丁的 DSH `0.4.0-rc.1`（上游标签源码与官方桌面运行时）。另有维护者在 `0.2.1-rc.3` 的使用反馈。[兼容与验证范围](docs/host-compatibility.zh.md)
 
 ## 安装与使用
 
@@ -16,13 +16,13 @@
 **1. 安装插件。** 在 DSH 打开 **插件 → 添加插件**，粘贴下面的地址，安装后启用。不需要 Git。
 
 ```text
-https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.2/dsh-search-proxy-0.5.2.tgz
+https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.3/dsh-search-proxy-0.5.3.tgz
 ```
 
-也可以在终端安装或升级（已装旧版的 profile 升级到 `0.5.2` 不需要版本豁免）：
+也可以在终端安装或升级（已装旧版的 profile 升级到 `0.5.3` 不需要版本豁免）：
 
 ```sh
-dsh plugin --profile web add -w "https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.2/dsh-search-proxy-0.5.2.tgz"
+dsh plugin --profile web add -w "https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.3/dsh-search-proxy-0.5.3.tgz"
 ```
 
 **2. 启动本地搜索。** 打开 **插件 → DSH 搜索与代理**。新配置的「自动选择」在没有实例地址时使用本地托管。首次点击「准备并启动」，等「搜索服务」显示「可用」后点「测试搜索」。已有运行缓存会随 DSH 后端启动。

@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import { createHash } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SubprocessHandle, SubprocessOutcome, SubprocessSpawnSpec } from '@deepseek-ai/dsh-subprocess'
@@ -126,10 +129,102 @@ describe('managed service lifecycle', () => {
   it('rejects a second profile owner without spawning a duplicate service', async () => {
     const f = await fixture(); await f.manager.start(options)
     const duplicate = new ManagedRuntime(f.dir, { spawn: f.spawn }, f.prepare, f.isPrepared); managers.push(duplicate)
-    await duplicate.start(options)
+    await duplicate.start({ ...options, startupTimeoutMs: 50 })
     expect(duplicate.status().phase).toBe('failed')
     expect(f.spawn).toHaveBeenCalledTimes(1)
     expect(f.manager.status().phase).toBe('ready')
+  })
+
+  it('waits for a previous manager to release ownership instead of failing during handover', async () => {
+    const f = await fixture(); await f.manager.start(options)
+    const replacement = new ManagedRuntime(f.dir, { spawn: f.spawn }, f.prepare, f.isPrepared); managers.push(replacement)
+    const starting = replacement.start(options)
+    await new Promise(resolve => setTimeout(resolve, 50))
+    expect(replacement.status().phase).toBe('preparing')
+    await f.manager.stop()
+    await starting
+    expect(replacement.status().phase).toBe('ready')
+    expect(f.spawn).toHaveBeenCalledTimes(2)
+  })
+
+  it.each(['owned', 'unrelated', 'refused', 'redirect'] as const)('recovers safely from a previous listener (%s)', async kind => {
+    const f = await fixture()
+    const directoryId = createHash('sha256').update(await realpath(f.dir)).digest('hex')
+    const orphan = { version: 1, directoryId, instanceId: 'a'.repeat(32), port: 0, token: 'b'.repeat(64) }
+    const requests: unknown[] = []
+    const listener = createServer((req, res) => {
+      requests.push([req.method, req.url, req.headers['x-dsh-searxng-control']])
+      if (kind === 'redirect') { res.writeHead(302, { location: '/other' }); res.end(); return }
+      if (req.method === 'POST') {
+        res.end(JSON.stringify({ stopping: kind === 'owned' }))
+        if (kind === 'owned') listener.close()
+        return
+      }
+      res.end(JSON.stringify({ version: 1, instanceId: kind === 'unrelated' ? 'c'.repeat(32) : orphan.instanceId, port: orphan.port }))
+    })
+    listener.listen(0, '127.0.0.1')
+    await once(listener, 'listening')
+    try {
+      const address = listener.address()
+      if (!address || typeof address === 'string') throw new Error('Expected a loopback port')
+      orphan.port = address.port
+      const path = join(f.dir, 'instance.json')
+      await writeFile(path, JSON.stringify(orphan))
+      if (kind === 'owned') {
+        const copy = await fixture()
+        await writeFile(join(copy.dir, 'instance.json'), await readFile(path))
+        await copy.manager.start(options)
+        expect(copy.manager.status().phase).toBe('ready')
+        expect(requests).toEqual([])
+        await copy.manager.stop()
+      }
+      await f.manager.start(options)
+      expect(requests[0]).toEqual(['GET', '/__dsh_searxng_control__', createHash('sha256').update(orphan.token).digest('hex')])
+      if (kind === 'owned' || kind === 'refused') {
+        expect(requests[1]).toEqual(['POST', '/__dsh_searxng_control__/stop', orphan.token])
+      } else expect(requests).toHaveLength(1)
+      if (kind === 'refused' || kind === 'redirect') {
+        expect(f.manager.status().phase).toBe('failed')
+        expect(f.spawn).not.toHaveBeenCalled()
+        expect(await readFile(path, 'utf8')).toBe(JSON.stringify(orphan))
+        return
+      }
+      expect(f.manager.status().phase).toBe('ready')
+      expect(f.spawn).toHaveBeenCalledTimes(1)
+      const environment = f.spawn.mock.calls[0]![0].env!
+      const token = environment.DSH_SEARXNG_CONTROL_TOKEN as string
+      expect(token).toMatch(/^[a-f0-9]{64}$/)
+      expect(token).not.toBe(orphan.token)
+      expect(environment.DSH_SEARXNG_INSTANCE_ID).toBe(f.manager.status().instanceId)
+      expect(environment.DSH_SEARXNG_DIRECTORY_ID).toBe(directoryId)
+      expect(environment.DSH_SEARXNG_OWNER_FILE).toBe(path)
+      f.manager.record({ kind: 'error', subject: 'redaction', detail: orphan.token + ' ' + token })
+      expect(JSON.stringify(f.manager.status())).not.toContain(orphan.token)
+      expect(JSON.stringify(f.manager.status())).not.toContain(token)
+    } finally { if (listener.listening) await new Promise<void>(resolve => listener.close(() => resolve())) }
+  })
+
+  it('refuses malformed ownership records without disclosing their contents or deleting the runtime', async () => {
+    const f = await fixture()
+    const path = join(f.dir, 'instance.json')
+    await writeFile(path, 'private-synthetic-token')
+    await f.manager.start(options)
+    expect(f.manager.status().phase).toBe('failed')
+    expect(f.spawn).not.toHaveBeenCalled()
+    await f.manager.cleanup()
+    expect(f.manager.status().phase).toBe('failed')
+    expect(JSON.stringify(f.manager.status())).not.toContain('private-synthetic-token')
+    expect(await readFile(path, 'utf8')).toBe('private-synthetic-token')
+  })
+
+  it('does not publish a ready endpoint after an exit during the health check', async () => {
+    const f = await fixture()
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      f.children[0]!.exit()
+      return new Response('{"engines":[]}')
+    }))
+    await f.manager.start(options)
+    expect(f.manager.status()).toMatchObject({ phase: 'failed', endpoint: '' })
   })
 
   it('bounds crash recovery and leaves a visible failure after repeated exits', async () => {

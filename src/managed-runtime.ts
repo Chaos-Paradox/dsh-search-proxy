@@ -1,6 +1,7 @@
 /** Profile-owned SearXNG lifecycle using public DSH subprocess handles. */
-import { randomBytes } from 'node:crypto'
-import { lstat, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { createHash, randomBytes } from 'node:crypto'
+import { request } from 'node:http'
+import { lstat, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import lockfile from 'proper-lockfile'
@@ -22,13 +23,95 @@ export type ManagedLifecycleReason = 'service-start' | 'service-stop' | 'configu
   | 'runtime-cleanup' | 'plugin-disposed' | 'subprocess-service-disposed'
   | 'startup-failed' | 'unexpected-exit-recovery' | 'recovery-failed'
 
-const SERVER = `import socket, sys, json, os
+const OWNER_FILE = 'instance.json'
+const CONTROL_PATH = '/__dsh_searxng_control__'
+const CONTROL_HEADER = 'X-DSH-Searxng-Control'
+
+const SERVER = `import socket, sys, json, os, hashlib, hmac, threading
 sock = socket.create_server(('127.0.0.1', int(sys.argv[1])), backlog=128)
 from searx.webapp import app
 from waitress import serve
-print('DSH_SEARXNG_READY ' + json.dumps({'port': sock.getsockname()[1]}), flush=True)
-serve(app, sockets=[sock], threads=4)
+port = sock.getsockname()[1]
+instance_id = os.environ['DSH_SEARXNG_INSTANCE_ID']
+control_token = os.environ.pop('DSH_SEARXNG_CONTROL_TOKEN')
+probe_token = hashlib.sha256(control_token.encode('ascii')).hexdigest()
+control_path = '${CONTROL_PATH}'
+def control_response(start_response, status, payload):
+    body = json.dumps(payload).encode('utf-8')
+    start_response(status, [('Content-Type', 'application/json'), ('Content-Length', str(len(body))), ('Cache-Control', 'no-store')])
+    return [body]
+def application(environ, start_response):
+    path = environ.get('PATH_INFO', '')
+    if not path.startswith(control_path):
+        return app(environ, start_response)
+    supplied = environ.get('HTTP_X_DSH_SEARXNG_CONTROL', '')
+    expected = probe_token if environ.get('REQUEST_METHOD') == 'GET' else control_token
+    if environ.get('REMOTE_ADDR') != '127.0.0.1' or not supplied.isascii() or not hmac.compare_digest(supplied, expected):
+        return control_response(start_response, '404 Not Found', {})
+    if path == control_path and environ.get('REQUEST_METHOD') == 'GET':
+        return control_response(start_response, '200 OK', {'version': 1, 'instanceId': instance_id, 'port': port})
+    if path == control_path + '/stop' and environ.get('REQUEST_METHOD') == 'POST':
+        timer = threading.Timer(0.2, lambda: os._exit(0))
+        timer.daemon = True
+        timer.start()
+        return control_response(start_response, '200 OK', {'stopping': True})
+    return control_response(start_response, '404 Not Found', {})
+owner_path = os.environ['DSH_SEARXNG_OWNER_FILE']
+owner_tmp = owner_path + '.' + str(os.getpid()) + '.tmp'
+with os.fdopen(os.open(owner_tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w', encoding='utf-8') as owner:
+    json.dump({'version': 1, 'directoryId': os.environ['DSH_SEARXNG_DIRECTORY_ID'], 'instanceId': instance_id, 'port': port, 'token': control_token}, owner)
+os.replace(owner_tmp, owner_path)
+print('DSH_SEARXNG_READY ' + json.dumps({'port': port}), flush=True)
+serve(application, sockets=[sock], threads=4)
 `
+
+interface RecoveredInstance {
+  version: 1
+  directoryId: string
+  instanceId: string
+  port: number
+  token: string
+}
+
+async function directoryId(directory: string): Promise<string> {
+  return createHash('sha256').update(await realpath(directory)).digest('hex')
+}
+
+/** Always connect directly to loopback. A recycled port must not receive a stop credential on discovery. */
+function controlRequest(owner: RecoveredInstance, stop: boolean, signal: AbortSignal): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    const req = request({
+      hostname: '127.0.0.1', port: owner.port, agent: false, signal,
+      method: stop ? 'POST' : 'GET', path: CONTROL_PATH + (stop ? '/stop' : ''),
+      headers: { [CONTROL_HEADER]: stop ? owner.token : createHash('sha256').update(owner.token).digest('hex') },
+    }, response => {
+      response.on('error', reject)
+      if (response.statusCode !== 200) {
+        response.destroy()
+        if (!stop && response.statusCode === 404) resolve(false)
+        else reject(new Error('Managed SearXNG control request failed'))
+        return
+      }
+      let body = ''
+      response.setEncoding('utf8')
+      response.on('data', chunk => {
+        body += chunk
+        if (body.length > 1024) response.destroy(new Error('Oversized managed SearXNG control response'))
+      })
+      response.on('end', () => {
+        try {
+          const data = JSON.parse(body)
+          resolve(stop ? data?.stopping === true : data?.version === 1 && data.instanceId === owner.instanceId && data.port === owner.port)
+        } catch { reject(new Error('Invalid managed SearXNG control response')) }
+      })
+    })
+    req.on('error', error => {
+      if (!stop && (error as NodeJS.ErrnoException).code === 'ECONNREFUSED') resolve(false)
+      else reject(error)
+    })
+    req.end()
+  })
+}
 
 /** Network-layer setup failures, matched on redacted operator-facing text; HTTP-level answers stay unclassified. */
 const SETUP_NETWORK_FAILURE = /fetch failed|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EAI_AGAIN|ENOTFOUND|EPIPE|ENETUNREACH|connection (?:refused|reset|closed)|timed? ?out|network/i
@@ -130,10 +213,12 @@ export class ManagedRuntime {
           if (!directoryInfo.isDirectory() || directoryInfo.isSymbolicLink()) throw new Error('Refusing to clean a redirected runtime directory')
           const release = await lockfile.lock(this.directory, { realpath: false, stale: 60000, update: 10000 })
           try {
+            await this.stopRecovered(new AbortController().signal)
             const entries = await readdir(this.directory)
             for (const entry of entries) {
-              if (['python', 'uv-cache', 'secret', 'settings.yml', 'serve.py'].includes(entry)
-                || /^runtime-[a-f0-9]{12}-\d+\.\d+\.\d+-\d+\.\d+\.\d+$/.test(entry)) {
+              if (['python', 'uv-cache', 'secret', 'settings.yml', 'serve.py', OWNER_FILE].includes(entry)
+                || /^runtime-[a-f0-9]{12}-\d+\.\d+\.\d+-\d+\.\d+\.\d+$/.test(entry)
+                || /^instance\.json\.\d+\.tmp$/.test(entry)) {
                 await rm(join(this.directory, entry), { recursive: true, force: true })
               }
             }
@@ -168,6 +253,59 @@ export class ManagedRuntime {
       stdio: { stdin: 'ignore', stdout: { maxBytes: 16000 }, stderr: { maxBytes: 16000 } } })
   }
 
+  private async acquireOwnership(options: ManagedOptions, signal: AbortSignal): Promise<() => Promise<void>> {
+    const deadline = Date.now() + options.startupTimeoutMs
+    while (true) {
+      signal.throwIfAborted()
+      try {
+        const release = await lockfile.lock(this.directory, {
+          realpath: false, stale: 60000, update: 10000,
+          onCompromised: error => {
+            if (this.release !== release) return
+            this.release = undefined
+            const message = this.redact(`SearXNG ownership lock lost: ${error.message}`)
+            this.state = { ...this.state, phase: 'failed', endpoint: '', message }
+            this.record({ kind: 'error', subject: 'SearXNG', detail: message })
+            if (this.controller?.signal === signal) this.controller.abort()
+          },
+        })
+        return release
+      } catch (error) {
+        const remaining = deadline - Date.now()
+        if ((error as NodeJS.ErrnoException).code !== 'ELOCKED' || remaining <= 0) throw error
+        await delay(Math.min(250, remaining), undefined, { signal })
+      }
+    }
+  }
+
+  /** Caller holds the profile lock. Never kill by PID or by port alone. */
+  private async stopRecovered(signal: AbortSignal): Promise<void> {
+    const path = join(this.directory, OWNER_FILE)
+    const file = await lstat(path).catch(error => {
+      if (error.code !== 'ENOENT') throw error
+    })
+    if (!file) return
+    const invalid = new Error('Invalid managed SearXNG instance record')
+    if (!file.isFile() || file.size > 1024) throw invalid
+    let owner: RecoveredInstance
+    try { owner = JSON.parse(await readFile(path, 'utf8')) }
+    catch { throw invalid }
+    if (owner?.version !== 1 || typeof owner.instanceId !== 'string' || !/^[a-f0-9]{32}$/.test(owner.instanceId)
+      || typeof owner.directoryId !== 'string' || !/^[a-f0-9]{64}$/.test(owner.directoryId)
+      || !Number.isInteger(owner.port) || owner.port < 1 || owner.port > 65535
+      || typeof owner.token !== 'string' || !/^[a-f0-9]{64}$/.test(owner.token)) throw invalid
+    // A copied profile has its own lock but no authority over the original server.
+    if (owner.directoryId !== await directoryId(this.directory)) return
+    this.secrets.push(owner.token)
+    const timeout = AbortSignal.any([signal, AbortSignal.timeout(5000)])
+    if (await controlRequest(owner, false, timeout)) {
+      if (!await controlRequest(owner, true, timeout)) throw new Error('Previous SearXNG instance refused to stop')
+      do { await delay(150, undefined, { signal: timeout }) } while (await controlRequest(owner, false, timeout))
+    }
+    signal.throwIfAborted()
+    await rm(path, { force: true })
+  }
+
   private async launch(options: ManagedOptions, signal: AbortSignal): Promise<void> {
     uvAsset(process.platform, process.arch)
     this.cached = await this.isPrepared(this.directory)
@@ -176,15 +314,14 @@ export class ManagedRuntime {
       this.state = { phase: 'needs-setup', endpoint: '', message: '', logs: '' }
       return
     }
-    this.state = { phase: 'preparing', endpoint: '', instanceId: randomBytes(16).toString('hex'), message: '', logs: '' }
+    const instanceId = randomBytes(16).toString('hex')
+    this.state = { phase: 'preparing', endpoint: '', instanceId, message: '', logs: '' }
+    this.secrets.length = 0
     await mkdir(this.directory, { recursive: true, mode: 0o700 })
-    this.release = await lockfile.lock(this.directory, { realpath: false, stale: 60000, update: 10000,
-      onCompromised: error => {
-        const message = this.redact(`SearXNG ownership lock lost: ${error.message}`)
-        this.state = { ...this.state, phase: 'failed', endpoint: '', message }
-        this.record({ kind: 'error', subject: 'SearXNG', detail: message })
-        this.controller?.abort()
-      } })
+    if (!(await lstat(this.directory)).isDirectory()) throw new Error('Refusing a redirected runtime directory')
+    this.release = await this.acquireOwnership(options, signal)
+    signal.throwIfAborted()
+    await this.stopRecovered(signal)
     const setupSignal = AbortSignal.any([signal, AbortSignal.timeout(options.setupTimeoutMs)])
     const command: RuntimeCommand = async (argv, cwd, env, commandSignal) => {
       const child = this.spawn(argv, cwd, env, commandSignal)
@@ -214,8 +351,14 @@ export class ManagedRuntime {
     await writeFile(script, SERVER)
     this.record({ kind: 'configure', subject: 'SearXNG', detail: `${settings}\n${script}\n127.0.0.1 / JSON` })
     this.state = { ...this.state, phase: 'starting', message: '' }
+    const directory = await directoryId(this.directory)
+    signal.throwIfAborted()
+    const token = randomBytes(32).toString('hex')
+    this.secrets.push(token)
     const child = this.spawn([runtime.python, '-u', script, String(options.port)], runtime.source,
-      { SEARXNG_SETTINGS_PATH: settings, PYTHONPATH: runtime.source, PYTHONUNBUFFERED: '1' }, signal)
+      { SEARXNG_SETTINGS_PATH: settings, PYTHONPATH: runtime.source, PYTHONUNBUFFERED: '1',
+        DSH_SEARXNG_INSTANCE_ID: instanceId, DSH_SEARXNG_CONTROL_TOKEN: token,
+        DSH_SEARXNG_DIRECTORY_ID: directory, DSH_SEARXNG_OWNER_FILE: join(this.directory, OWNER_FILE) }, signal)
     this.child = child
     let exited = false
     let failure = ''
@@ -242,7 +385,8 @@ export class ManagedRuntime {
         try {
           const health = await fetch(`${endpoint}/config`, { redirect: 'error', signal: AbortSignal.any([startupSignal, AbortSignal.timeout(1500)]) })
           const config: unknown = await health.json()
-          if (health.ok && typeof config === 'object' && config !== null && Array.isArray(Reflect.get(config, 'engines'))) {
+          startupSignal.throwIfAborted()
+          if (!exited && health.ok && typeof config === 'object' && config !== null && Array.isArray(Reflect.get(config, 'engines'))) {
             this.state = { ...this.state, phase: 'ready', endpoint, message: '' }
             this.record({ kind: 'ready', subject: 'SearXNG', detail: `${endpoint}/config / HTTP ${health.status}` })
             return
@@ -276,6 +420,7 @@ export class ManagedRuntime {
       this.state.logs = `${this.state.logs}\n${this.output(child)}`.slice(-12000)
       child.terminate(); await child.waitForExit()
       this.record({ kind: 'stop', subject: 'SearXNG', detail: reason })
+      if (this.release) await rm(join(this.directory, OWNER_FILE), { force: true }).catch(() => {})
     }
     const release = this.release
     this.release = undefined

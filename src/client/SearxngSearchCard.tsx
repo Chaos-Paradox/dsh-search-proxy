@@ -9,6 +9,7 @@ import { EngineChoiceField, LanguageChoiceField } from './SearchChoiceFields.tsx
 import type { SearxngSearchCardFace } from './searxng-search-card-controller.ts'
 import { checkLatestRelease, CURRENT_VERSION, RELEASES_URL, type UpdateCheck } from './update-check.ts'
 import { ServicePanel } from './ServicePanel.tsx'
+import { SectionIcon } from './SectionIcon.tsx'
 import { ProxyPanel } from './ProxyPanel.tsx'
 import { settingsStyles } from './settings-styles.ts'
 
@@ -55,10 +56,11 @@ export function SearxngSearchCard(props: SearxngSearchCardProps) {
   return (
     <div className="searxng-settings">
       <style>{settingsStyles}</style>
-      <ServicePanel call={props.serviceCall} restoreRoutesCall={props.restoreRoutesCall} draft={state.dirty || state.saving || state.authBusy} t={t} writable={state.available && state.writable} />
+      <ServicePanel call={props.serviceCall} restoreRoutesCall={props.restoreRoutesCall} savedPreferences={state.savedPreferences}
+        draft={state.dirty || state.saving || state.authBusy} t={t} writable={state.available && state.writable} />
       <SettingsForm labels={formLabels(t)} state={state} onSave={props.save} onDiscard={props.discard}>
         <section className="sx-card" aria-label={t('connectionTitle')}>
-        <h3>{t('connectionTitle')}</h3>
+        <h3><SectionIcon name="connection" />{t('connectionTitle')}</h3>
         <fieldset className="sx-plain-fieldset" disabled={disabled} aria-describedby="searxng-mode-hint">
           <legend>{t('modeLabel')}</legend>
           <div className="sx-mode-grid">
@@ -121,14 +123,14 @@ export function SearxngSearchCard(props: SearxngSearchCardProps) {
         </fieldset></details>}
         </section>
         <section className="sx-card" aria-label={t('preferencesTitle')}>
-        <h3>{t('preferencesTitle')}</h3>
+        <h3><SectionIcon name="preferences" />{t('preferencesTitle')}</h3>
         <LanguageChoiceField t={t} state={state.language} disabled={disabled}
           onEdit={text => props.edit('language', text)} onReset={() => props.resetField('language')} />
         <EngineChoiceField t={t} state={state.engines} disabled={disabled}
           onEdit={text => props.edit('engines', text)} onReset={() => props.resetField('engines')} />
         </section>
         <section className="sx-card" aria-label={t('optionsTitle')}>
-        <h3>{t('optionsTitle')}</h3>
+        <h3><SectionIcon name="fallback" />{t('optionsTitle')}</h3>
         <label className="sx-check">
           <input type="checkbox" checked={fallbackAllowed} disabled={disabled}
             onChange={event => props.edit('allowOfficialApiFallback', String(event.currentTarget.checked))}
@@ -141,9 +143,10 @@ export function SearxngSearchCard(props: SearxngSearchCardProps) {
             aria-describedby="searxng-fetch-fallback-hint" />
           {t('fetchFallbackLabel')}
         </label>
-        <p className="sx-muted" id="searxng-fetch-fallback-hint">{t('fetchFallbackHint')}</p>
         <details><summary>{t('serviceBehavior')}</summary>
-          <p className="sx-muted" id="searxng-fallback-hint">{t('fallbackHint')}</p><p className="sx-muted">{t('routeHint')}</p>
+          <p className="sx-muted" id="searxng-fallback-hint">{t('fallbackHint')}</p>
+          <p className="sx-muted" id="searxng-fetch-fallback-hint">{t('fetchFallbackHint')}</p>
+          <p className="sx-muted">{t('routeHint')}</p>
         </details>
         <Button variant="outline" size="sm" disabled={disabled || !anyOverridden} onClick={resetAll}>
           {t('resetAll')}

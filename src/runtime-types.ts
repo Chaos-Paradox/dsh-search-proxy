@@ -46,6 +46,8 @@ export interface SearchTestReport {
 
 /** A bounded service snapshot; no model or API credentials are included. */
 export interface ServiceStatus {
+  /** Saved mode, independent of edits staged on the settings page. */
+  mode?: ServiceMode
   /** Configured routes read through the public settings service; absent when unavailable. */
   routing?: RoutingStatus
   routeRestore?: RouteRestoreStatus
@@ -156,6 +158,7 @@ export function parseServiceStatus(value: unknown): ServiceStatus {
   if (!['idle', 'needs-setup', 'preparing', 'starting', 'ready', 'stopped', 'failed', 'external'].includes(phase)) throw new Error('Invalid service phase')
   for (const key of ['endpoint', 'message', 'logs']) if (typeof Reflect.get(value, key) !== 'string') throw new Error(`Invalid service ${key}`)
   const status = value as ServiceStatus
+  if (status.mode !== undefined && !['auto', 'local', 'external'].includes(status.mode)) throw new Error('Invalid service mode')
   if (status.routeRestore !== undefined && (!status.routeRestore || typeof status.routeRestore !== 'object'
     || !['available', 'read-only', 'unavailable'].includes(status.routeRestore.capability)
     || typeof status.routeRestore.revision !== 'string' || !/^[a-f0-9]{64}$/.test(status.routeRestore.revision))) throw new Error('Invalid route restoration capability')

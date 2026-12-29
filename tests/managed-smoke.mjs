@@ -10,23 +10,25 @@ import { WebRuntime } from '@deepseek-ai/dsh-web'
 import * as plugin from '../lib/index.js'
 
 const dir = await mkdtemp(join(tmpdir(), 'searxng-clean-'))
+// Exercise the bundle's default mode without inheriting a developer's external instance.
+delete process.env.SEARXNG_BASE_URL
 const ctx = new Context()
 let endpoint = ''
 try {
   ctx.provide('profileContext', { dir })
   await ctx.plugin(LocalSubprocess)
   await ctx.plugin(WebRuntime, { searchProvider: 'searxng' })
-  let fiber = await ctx.plugin(plugin, { mode: 'local', engines: 'bing,yahoo' })
-  while (ctx.searxngRuntime.status().phase === 'idle') await delay(100)
+  let fiber = await ctx.plugin(plugin, {})
+  const deadline = Date.now() + 720000
   while (ctx.searxngRuntime.status().phase !== 'needs-setup') {
-    if (ctx.searxngRuntime.status().phase === 'failed') throw new Error(ctx.searxngRuntime.status().message)
+    const status = ctx.searxngRuntime.status()
+    if (status.phase !== 'idle' || Date.now() > deadline) throw new Error(`Expected automatic local setup, got ${status.phase} ${status.message}`)
     await delay(100)
   }
   assert.equal(ctx.searxngRuntime.status().endpoint, '')
   console.log('First use waits for explicit preparation approval')
   ctx.searxngRuntime.prepare()
   let previous = ''
-  const deadline = Date.now() + 720000
   while (true) {
     const status = ctx.searxngRuntime.status()
     const progress = `${status.phase}: ${status.message}`
@@ -61,7 +63,7 @@ try {
   // Reuse the just-closed listener's exact port. A live TCP exchange can leave TIME_WAIT;
   // the Python listener must support an immediate remount without opening another port.
   const previousPort = Number(new URL(endpoint).port)
-  fiber = await ctx.plugin(plugin, { mode: 'local', managedPort: previousPort, engines: 'bing,yahoo' })
+  fiber = await ctx.plugin(plugin, { managedPort: previousPort })
   while (ctx.searxngRuntime.status().phase !== 'ready') {
     const status = ctx.searxngRuntime.status()
     if (status.phase === 'failed' || status.phase === 'needs-setup') throw new Error('A fresh plugin mount must reuse the prepared cache: ' + status.message)

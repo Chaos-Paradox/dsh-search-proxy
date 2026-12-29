@@ -7,7 +7,7 @@ Add **web search without a search API key by default** to [DeepSeek Harness (DSH
 - **Want free search?** Search through SearXNG, without installing Docker or Python yourself.
 - **Prefer official search?** Keep it and use the optional proxy to help with connectivity and downloads.
 
-The minimum and recommended host is DSH `0.2.1-alpha.2`. Version `0.5.2` is also verified on unpatched DSH `0.4.0-rc.1` (upstream tag and official Desktop runtime). The maintainer also reported using `0.2.1-rc.3`. [Compatibility and test coverage](docs/host-compatibility.md)
+The minimum and recommended host is DSH `0.2.1-alpha.2`. Version `0.5.3` is also verified on unpatched DSH `0.4.0-rc.1` (upstream tag and official Desktop runtime). The maintainer also reported using `0.2.1-rc.3`. [Compatibility and test coverage](docs/host-compatibility.md)
 
 ## Install and start
 
@@ -16,13 +16,13 @@ The minimum and recommended host is DSH `0.2.1-alpha.2`. Version `0.5.2` is also
 **1. Install the plugin.** Open **Plugins → Add plugin** in DSH, paste this address, then enable the plugin. No Git required.
 
 ```text
-https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.2/dsh-search-proxy-0.5.2.tgz
+https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.3/dsh-search-proxy-0.5.3.tgz
 ```
 
-Or install from the terminal (also works for updating an existing installation to `0.5.2` without a version exemption):
+Or install from the terminal (also works for updating an existing installation to `0.5.3` without a version exemption):
 
 ```sh
-dsh plugin --profile web add -w "https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.2/dsh-search-proxy-0.5.2.tgz"
+dsh plugin --profile web add -w "https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.3/dsh-search-proxy-0.5.3.tgz"
 ```
 
 **2. Start local search.** Open **Plugins → DSH Search & Proxy**. On a fresh setup, **Automatic** chooses local hosting when no instance address is configured. Click **Prepare and start** the first time. When **Search service** shows **Ready**, click **Test search**. A cached runtime starts with the DSH backend.

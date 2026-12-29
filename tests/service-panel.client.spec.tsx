@@ -12,6 +12,20 @@ const report: SearchTestReport = { time: new Date().toISOString(), query: 'SearX
 const fallbackOff = { searchApi: false, fetchApi: false, legacySearch: false }
 const routing = (searchProvider = 'searxng', fetchProvider = 'searxng-http'): ServiceStatus['routing'] => ({ searchProvider, fetchProvider, searchSource: 'configuration', fetchSource: 'configuration', fallback: fallbackOff })
 
+it('distinguishes the active automatic target from unsaved edits and from a stale status', async () => {
+  const call = vi.fn().mockResolvedValueOnce({ ...ready, mode: 'auto', routing: routing() })
+    .mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ ...ready, phase: 'external', mode: 'auto', routing: routing() })
+  render(<ServicePanel call={call} t={t} writable draft />)
+  await screen.findByText(`SearXNG · ${en.modeAuto} → ${en.modeLocal}`)
+  fireEvent.click(screen.getByRole('button', { name: en.routingRefresh }))
+  await screen.findByText(en.serviceUnconfirmed)
+  expect(screen.queryByText(en.serviceReady)).toBeNull()
+  expect(screen.getByRole('button', { name: en.serviceTest })).toHaveProperty('disabled', true)
+  fireEvent.click(screen.getByRole('button', { name: en.routingRefresh }))
+  await screen.findByText(`SearXNG · ${en.modeAuto} → ${en.modeExternal}`)
+  expect(screen.queryByRole('button', { name: en.serviceStop })).toBeNull()
+})
+
 it('shows retention limits and clears saved records through an operator action', async () => {
   const saved: ServiceStatus = { ...ready, logStorage: { bytes: 2048, maxBytes: 256 * 1024, failed: false },
     activities: [{ time: '2026-10-28T10:00:00Z', kind: 'error', subject: 'SearXNG', detail: 'previous-run-error' }] }
@@ -124,6 +138,45 @@ it('labels a previous success as historical after restarting on the same port', 
   await screen.findByText(en.testHistorical)
   expect(screen.queryByText(en.serviceTestResult + ': 3')).toBeNull()
   expect(screen.getByText('200')).toBeTruthy()
+})
+
+it('keeps the report current for drafts but invalidates it after saving a different language or engine', async () => {
+  const call = async () => ({ ...ready, testReport: report })
+  const view = render(<ServicePanel call={call} savedPreferences={report} draft t={t} writable />)
+  await screen.findByText(en.serviceTestResult + ': 3')
+  for (const preferences of [{ ...report, language: 'zh-CN' }, { ...report, engines: 'google' }]) {
+    view.rerender(<ServicePanel call={call} savedPreferences={preferences} t={t} writable />)
+    expect(screen.getByText(en.testHistorical)).toBeTruthy()
+    expect(screen.queryByText(en.serviceTestResult + ': 3')).toBeNull()
+  }
+})
+
+it('explains empty managed defaults without claiming success or automatically retrying', async () => {
+  const testReport = { ...report, engines: '', sourceCount: 0, outcome: 'empty' as const }
+  const call = vi.fn(async () => ({ ...ready, testReport }))
+  const view = render(<ServicePanel call={call} t={t} writable />)
+  await screen.findByText(en.testDefaultEmptyHint)
+  expect(screen.getByText(en.testEmpty)).toBeTruthy()
+  expect(call).toHaveBeenCalledTimes(1)
+  view.rerender(<ServicePanel call={call} savedPreferences={{ engines: 'bing', language: report.language }} t={t} writable />)
+  expect(screen.queryByText(en.testDefaultEmptyHint)).toBeNull()
+})
+
+it('allows a running test to finish across a window focus refresh', async () => {
+  const test = Promise.withResolvers<SearchTestReport>()
+  const call = vi.fn(async (method: string, signal: AbortSignal) => {
+    if (method !== 'testReport') return ready
+    signal.addEventListener('abort', () => test.reject(signal.reason), { once: true })
+    return test.promise
+  })
+  render(<ServicePanel call={call} t={t} writable />)
+  await screen.findByText(en.serviceReady)
+  fireEvent.click(screen.getByRole('button', { name: en.serviceTest }))
+  fireEvent.focus(window)
+  await waitFor(() => expect(call.mock.calls.filter(([method]) => method === 'status')).toHaveLength(2))
+  expect(screen.getByRole('button', { name: en.testCancel })).toBeTruthy()
+  test.resolve(report)
+  await screen.findByText(en.serviceTestResult + ': 3')
 })
 
 it('does not present an old success as current while the local service is stopped', async () => {

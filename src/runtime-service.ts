@@ -44,6 +44,7 @@ export function rootContextOf(ctx: Context): Context {
 export class SearxngRuntimeService extends TypertRemoteService {
   private manager: ManagedRuntime | undefined
   private key = ''
+  private startRevision = 0
   private local = false
   private error = ''
   private disposed = false
@@ -92,6 +93,7 @@ export class SearxngRuntimeService extends TypertRemoteService {
     const key = JSON.stringify({ local, port: options.port, setupTimeoutMs: options.setupTimeoutMs,
       startupTimeoutMs: options.startupTimeoutMs, restartLimit: options.restartLimit })
     if (!force && key === this.key) return
+    const revision = ++this.startRevision
     this.key = key
     this.local = local
     this.error = ''
@@ -108,8 +110,10 @@ export class SearxngRuntimeService extends TypertRemoteService {
     }
     const manager = this.manager
     void this.proxy.restore().then(() => {
-      if (!this.disposed && this.manager === manager && this.key === key) return manager.start(options, false, force ? 'operator-restart' : 'configuration-change')
-    }).catch(() => {})
+      if (!this.disposed && this.manager === manager && this.startRevision === revision) return manager.start(options, false, force ? 'operator-restart' : 'configuration-change')
+    }).catch(() => {
+      if (this.manager === manager && this.startRevision === revision) this.error = 'Could not start the managed SearXNG service'
+    })
   }
 
   /** Only a ready owned service may supply a managed endpoint. */
@@ -214,7 +218,7 @@ export class SearxngRuntimeService extends TypertRemoteService {
     const status: ServiceStatus = !this.local ? { phase: 'external', endpoint: this.options().externalURL, message: '', logs: '' }
       : this.error ? { phase: 'failed', endpoint: '', message: this.error, logs: '' }
       : this.manager?.status() ?? { phase: 'idle', endpoint: '', message: 'Waiting for the DSH subprocess service', logs: '' }
-    return { ...status, ...routes,
+    return { ...status, mode: this.options().mode, ...routes,
       activities: this.journal?.activities() ?? [...status.activities ?? [], ...this.tests].sort((a, b) => a.time.localeCompare(b.time)).slice(-100),
       ...this.journal ? { logStorage: this.journal.storage() } : {}, ...this.report ? { testReport: this.report } : {} }
   }
@@ -244,6 +248,8 @@ export class SearxngRuntimeService extends TypertRemoteService {
   @Remote
   prepare(): ServiceStatus {
     if (!this.local || !this.manager) throw new Error('Local preparation is unavailable; save local mode and wait for the process service')
+    ++this.startRevision
+    this.error = ''
     void this.manager.start(this.options(), true, 'operator-prepare')
     return this.status()
   }
@@ -258,6 +264,7 @@ export class SearxngRuntimeService extends TypertRemoteService {
   /** Stop this plugin's local process; external instances are unaffected. */
   @Remote
   async stop(): Promise<ServiceStatus> {
+    ++this.startRevision
     if (this.local) await this.manager?.stop('operator-stop')
     return this.status()
   }
@@ -266,6 +273,8 @@ export class SearxngRuntimeService extends TypertRemoteService {
   @Remote
   async cleanup(): Promise<ServiceStatus> {
     if (!this.local || !this.manager) throw new Error('Only the managed local runtime can be cleaned')
+    ++this.startRevision
+    this.error = ''
     await this.manager.cleanup()
     return this.status()
   }

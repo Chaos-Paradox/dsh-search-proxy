@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { SearxngSearchProvider } from '../src/provider.ts'
 import { rootContextOf, SearxngRuntimeService } from '../src/runtime-service.ts'
+import { ProcessProxy } from '../src/process-proxy.ts'
 import type { ServiceOptions } from '../src/runtime-service.ts'
 import WebRuntime from '@deepseek-ai/dsh-web'
 import * as plugin from '../src/index.ts'
@@ -10,10 +11,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { SearchTestReport } from '../src/runtime-types.ts'
 
-const managed = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn(), dispose: vi.fn() }))
+const managed = vi.hoisted(() => ({ start: vi.fn(), stop: vi.fn(), cleanup: vi.fn(), dispose: vi.fn() }))
 vi.mock('../src/managed-runtime.ts', () => ({ ManagedRuntime: class {
   start = managed.start
   stop = managed.stop
+  cleanup = managed.cleanup
   dispose = managed.dispose
   status() { return { phase: 'ready', endpoint: 'http://127.0.0.1:12345', message: '', logs: '' } }
 } }))
@@ -22,6 +24,32 @@ const options: ServiceOptions = { mode: 'local', externalURL: '', port: 0, setup
 const provider = () => new SearxngSearchProvider(() => ({ baseURL: '' }))
 
 describe('runtime dependency ordering', () => {
+  it.each(['stop', 'cleanup', 'restart', 'prepare'] as const)('respects %s during a pending automatic start', async action => {
+    vi.clearAllMocks()
+    const directory = await mkdtemp(join(tmpdir(), 'searxng-delayed-start-'))
+    const ctx = new Context()
+    const gate = Promise.withResolvers<void>()
+    const restore = vi.spyOn(ProcessProxy.prototype, 'restore').mockReturnValue(gate.promise)
+    try {
+      ctx.provide('profileContext', { dir: directory } as Context['profileContext'])
+      ctx.provide('subprocess', { spawn: vi.fn() } as unknown as Context['subprocess'])
+      await ctx.plugin(ctx => { new SearxngRuntimeService(ctx, () => ({ ...options, mode: 'auto' }), provider()).sync() })
+      await vi.waitFor(() => expect(restore).toHaveBeenCalled())
+      const runtime = ctx.searxngRuntime
+      expect(runtime.status().mode).toBe('auto')
+      await runtime[action]()
+      gate.resolve()
+      await gate.promise
+      expect(managed.start).toHaveBeenCalledTimes(action === 'restart' || action === 'prepare' ? 1 : 0)
+      if (action === 'prepare') expect(managed.start).toHaveBeenCalledWith(expect.anything(), true, 'operator-prepare')
+    } finally {
+      gate.resolve()
+      restore.mockRestore()
+      await ctx.fiber.dispose()
+      await rm(directory, { recursive: true, force: true })
+    }
+  })
+
   it('retains only test summaries across plugin instances and clears them without restarting a service', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'searxng-journal-service-'))
     const contexts: Context[] = []
