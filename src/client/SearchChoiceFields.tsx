@@ -83,7 +83,8 @@ export function EngineChoiceField(props: ChoiceFieldProps) {
           aria-pressed={selected.join(',') === engines} disabled={props.disabled}
           onClick={() => { setCustomDraft(null); props.onEdit(engines) }}>{props.t(label)}</Button>)}
       </div>
-      <p className="sx-muted">{props.t(selected.length ? 'enginesSelected' : 'enginesDefault')}</p>
+      <p className="sx-muted" aria-live="polite">{selected.length > 0 && <strong className="sx-count">{selected.length}</strong>}
+        {props.t(selected.length ? 'enginesSelected' : 'enginesDefault')}</p>
       {ENGINE_GROUPS.map((group, index) => {
         const content = <div key={group.label} role="group" aria-label={props.t(group.label)} className="sx-engine-group">
           {index === 0 && <p className="sx-muted">{props.t(group.label)}</p>}
@@ -139,7 +140,6 @@ export function LanguageChoiceField(props: ChoiceFieldProps) {
     <ChoiceField {...props} label="language" hint="languageHint" onReset={() => { setCustomMode(false); props.onReset() }}>
       <select aria-label={props.t('language')} disabled={props.disabled} value={custom ? CUSTOM_LANGUAGE : props.state.text}
         aria-describedby="searxng-language-hint" aria-invalid={props.state.invalid || undefined}
-        style={{ width: '100%', padding: 8, borderRadius: 8, font: 'inherit', color: 'inherit', background: 'var(--dsw-alias-bg-base)', border: '1px solid var(--dsw-alias-border-l2)' }}
         onChange={event => {
           const value = event.currentTarget.value
           setCustomMode(value === CUSTOM_LANGUAGE)

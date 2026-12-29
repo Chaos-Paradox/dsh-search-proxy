@@ -44,6 +44,10 @@ export interface SearxngSearchSettings {
 }
 /** What the SearXNG search page renders. */
 export interface SearxngSearchCardState extends SettingsFormShell {
+    savedPreferences?: {
+        engines: string;
+        language: string;
+    };
     mode: SettingsFieldState;
     managedPort: SettingsFieldState;
     /** Instance endpoint. */

@@ -49,6 +49,8 @@ export interface SearchTestReport {
 }
 /** A bounded service snapshot; no model or API credentials are included. */
 export interface ServiceStatus {
+    /** Saved mode, independent of edits staged on the settings page. */
+    mode?: ServiceMode;
     /** Configured routes read through the public settings service; absent when unavailable. */
     routing?: RoutingStatus;
     routeRestore?: RouteRestoreStatus;

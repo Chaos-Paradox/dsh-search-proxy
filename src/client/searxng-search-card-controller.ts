@@ -68,6 +68,7 @@ export interface SearxngSearchSettings {
 
 /** What the SearXNG search page renders. */
 export interface SearxngSearchCardState extends SettingsFormShell {
+  savedPreferences?: { engines: string; language: string }
   mode: SettingsFieldState
   managedPort: SettingsFieldState
   /** Instance endpoint. */
@@ -143,8 +144,10 @@ export class SearxngSearchCardController {
   }
 
   private projection(): SearxngSearchCardState {
+    const saved = this.scope.getSnapshot().value
     return {
       ...this.form.shell(),
+      savedPreferences: saved && { engines: saved.engines ?? '', language: saved.language ?? '' },
       mode: this.form.field('mode'),
       managedPort: this.form.field('managedPort'),
       baseURL: this.form.field('baseURL'),

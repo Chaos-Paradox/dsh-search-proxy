@@ -5,6 +5,7 @@ import type { PrecheckReport, SearchTestReport, ServiceMethod, ServiceStatus } f
 import type { SearxngSearchCardFace } from './searxng-search-card-controller.ts'
 import type { SearxngSearchSettingsLocaleKey } from './locales.ts'
 import { RoutingPanel } from './RoutingPanel.tsx'
+import { SectionIcon } from './SectionIcon.tsx'
 
 const labels = { idle: 'serviceIdle', 'needs-setup': 'serviceNeedsSetup', preparing: 'servicePreparing', starting: 'serviceStarting', ready: 'serviceReady', stopped: 'serviceStopped', failed: 'serviceFailed', external: 'serviceExternal' } as const
 const stages = { uv: 'setupUv', source: 'setupSource', python: 'setupPython', dependencies: 'setupDependencies' } as const
@@ -29,7 +30,8 @@ const verificationLabels = { sha256: 'verifyHash', 'tool-managed': 'verifyTool',
 const secondary = { fontSize: 'var(--dsh-content-font-size-secondary, 13px)', color: 'var(--dsw-alias-label-secondary)', lineHeight: 1.5 }
 const docs = 'https://github.com/Chaos-Paradox/dsh-search-proxy/blob/main/docs/'
 
-export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writable }: {
+export function ServicePanel({ call, restoreRoutesCall, savedPreferences, draft = false, t, writable }: {
+  savedPreferences?: Pick<SearchTestReport, 'engines' | 'language'>
   call: SearxngSearchCardFace['serviceCall']; restoreRoutesCall?: SearxngSearchCardFace['restoreRoutesCall']; draft?: boolean
   writable: boolean; t: (key: SearxngSearchSettingsLocaleKey) => string
 }) {
@@ -54,11 +56,16 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
   const lifetime = useRef<AbortController | undefined>(undefined)
   const testController = useRef<AbortController | undefined>(undefined)
   useEffect(() => {
-    setRoutingFresh(false)
-    if (!call) return
     const controller = new AbortController()
     lifetime.current = controller
     setPending(undefined)
+    return () => controller.abort()
+  }, [call])
+  // A focus or manual route refresh must not cancel a running test or operator action.
+  useEffect(() => {
+    setRoutingFresh(false)
+    if (!call) return
+    const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const poll = async () => {
       const revision = ++statusRevision.current
@@ -114,7 +121,8 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
     }
   }
   const currentReport = testing || cancelled ? undefined : report ?? (status.testReport && Date.parse(status.testReport.time) >= testStartedAt ? status.testReport : undefined)
-  const historicalReport = currentReport && !reportIsCurrent(currentReport, status)
+  const historicalReport = currentReport && (!fresh || !reportIsCurrent(currentReport, status)
+    || savedPreferences && (currentReport.engines !== savedPreferences.engines || currentReport.language !== savedPreferences.language))
   const stage = Object.hasOwn(stages, status.message) ? t(stages[status.message as keyof typeof stages]) : status.message
   const eventDetail = (event: NonNullable<ServiceStatus['activities']>[number]) => event.kind === 'stop' && Object.hasOwn(stopReasons, event.detail)
     ? t(stopReasons[event.detail as keyof typeof stopReasons]) + ` (${event.detail})` : event.detail
@@ -129,14 +137,22 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
     [/missing config file:.*limiter\.toml/, 'logLimiterHint'],
     [/X-Forwarded-For nor X-Real-IP header is set/, 'logForwardedHint'],
   ] as const
-  return <><RoutingPanel routing={status.routing} fresh={fresh} checkedAt={routingCheckedAt} failed={!!pollError}
-    routeRestore={status.routeRestore} restore={restoreRoutesCall} writable={writable} draft={draft}
-    canRefresh={!!call} refresh={() => { setRoutingFresh(false); setRefreshRevision(value => value + 1) }} t={t} />
-    <section aria-label={t('serviceTitle')} className="sx-card">
-    <div className="sx-header"><h3>{t('serviceTitle')}</h3><span role="status" className="sx-badge" data-phase={status.phase}>{t(labels[status.phase])}</span></div>
+  const phase = status.phase
+  const startLabel = phase === 'needs-setup' ? 'servicePrepare' : phase === 'failed' ? 'serviceRetry'
+    : phase === 'ready' ? 'serviceRestart' : 'serviceStart'
+  return <><section aria-label={t('serviceTitle')} className="sx-card sx-service">
+    <div className="sx-header">
+      <div className="sx-identity">
+        <SectionIcon name="service" />
+        <div><h3>{t('serviceTitle')}</h3>
+          <p className="sx-muted">SearXNG{fresh && status.mode && <> · {status.mode === 'auto' && <>{t('modeAuto')} → </>}{t(phase === 'external' ? 'modeExternal' : 'modeLocal')}</>}</p>
+        </div>
+      </div>
+      <span role="status" className="sx-badge" data-phase={fresh ? phase : 'idle'}>{t(fresh ? labels[phase] : pollError ? 'serviceUnconfirmed' : 'serviceIdle')}</span>
+    </div>
     {stage && <p className="sx-muted">{stage}</p>}
     {status.phase === 'failed' && status.setupFailure === 'network' && <p className="sx-note">{t('setupNetworkFailure')}</p>}
-    {endpoint && <div className="sx-endpoint">
+    {endpoint && !pollError && <div className="sx-endpoint">
       <div>
         <p className="sx-muted">{t('activeEndpoint')}</p>
         <code>{endpoint}</code>
@@ -152,24 +168,27 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
       <p style={secondary}>{t('setupNetworkAdvice')}</p>
       {components}
     </div>}
-    {['needs-setup', 'failed'].includes(status.phase) && <div style={{ margin: '8px 0' }}>
-      <Button variant="outline" size="sm" disabled={!call || busy} onClick={() => { void action('precheck') }}>{t(pending === 'precheck' ? 'precheckRunning' : 'precheckButton')}</Button>
-      {precheck && <>
+    <div className="sx-actions sx-controls">
+      {phase !== 'external' && !['idle', 'preparing', 'starting'].includes(phase) &&
+        <Button variant={phase === 'ready' ? 'outline' : 'primary'} size="md" disabled={!call || busy || !writable || !!pollError}
+          onClick={() => { void action(phase === 'needs-setup' ? 'prepare' : 'restart') }}>{t(startLabel)}</Button>}
+      {['needs-setup', 'failed'].includes(phase) && <Button variant="outline" size="md" disabled={!call || busy}
+        onClick={() => { void action('precheck') }}>{t(pending === 'precheck' ? 'precheckRunning' : 'precheckButton')}</Button>}
+      {['ready', 'starting', 'preparing'].includes(phase) && <Button variant="outline" size="md" disabled={!call || busy || !writable}
+        onClick={() => { void action('stop') }}>{t('serviceStop')}</Button>}
+      <Button variant={endpoint ? 'primary' : 'outline'} size="md" disabled={!fresh || busy || !endpoint}
+        onClick={() => { void action('testReport') }}>{t(testing ? 'testRunning' : 'serviceTest')}</Button>
+      {testing && <Button variant="outline" size="md" disabled={cancelled} onClick={() => { setCancelled(true); testController.current?.abort() }}>{t('testCancel')}</Button>}
+    </div>
+    {precheck && ['needs-setup', 'failed'].includes(phase) && <div>
         <p style={{ ...secondary, marginTop: 8 }}>{t('precheckHint')}</p>
         <ul style={{ ...secondary, margin: '4px 0', paddingLeft: 20 }}>{precheck.targets.map(target => <li key={target.name}>
           <strong>{t(target.ok ? 'precheckOk' : 'precheckFailed')}</strong>{' · '}{target.name}{' · '}{target.detail}{' · '}{target.elapsedMs}{' ms'}
         </li>)}</ul>
-      </>}
     </div>}
-    <div className="sx-actions">
-      {status.phase !== 'external' && <>
-        <Button variant="outline" size="sm" disabled={!call || busy || !writable || status.phase === 'idle'} onClick={() => { void action(status.phase === 'needs-setup' ? 'prepare' : 'restart') }}>{t(status.phase === 'needs-setup' ? 'servicePrepare' : 'serviceRestart')}</Button>
-        <Button variant="outline" size="sm" disabled={!call || busy || !writable || ['idle', 'needs-setup', 'stopped'].includes(status.phase)} onClick={() => { void action('stop') }}>{t('serviceStop')}</Button>
-      </>}
-      <Button variant="outline" size="sm" disabled={!call || busy || !status.endpoint} onClick={() => { void action('testReport') }}>{t(testing ? 'testRunning' : 'serviceTest')}</Button>
-      {testing && <Button variant="outline" size="sm" disabled={cancelled} onClick={() => { setCancelled(true); testController.current?.abort() }}>{t('testCancel')}</Button>}
-    </div>
     {currentReport && <p role="status">{historicalReport ? t('testHistorical') : currentReport.outcome === 'failed' ? t('testFailed') : currentReport.outcome === 'empty' ? t('testEmpty') : t('serviceTestResult') + ': ' + currentReport.sourceCount}</p>}
+    {!historicalReport && phase === 'ready' && currentReport?.outcome === 'empty' && !currentReport.engines &&
+      <p className="sx-muted">{t('testDefaultEmptyHint')}</p>}
     {(error || pollError) && <p role="alert">{error || pollError}</p>}
     <div className="sx-diagnostics">
     <details open={recordOpen} onToggle={event => setRecordOpen(event.currentTarget.open)}>
@@ -197,11 +216,11 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
         onClick={() => { void action('clearLogs') }}>{t('clearSavedLogs')}</Button>}
       {copyState === 'failed' && <p style={secondary}>{t('copyFailed')}</p>}
     </details>
-    <details open={reportOpen} onToggle={event => setReportOpen(event.currentTarget.open)} style={{ marginTop: 10 }}>
+    <details open={reportOpen} onToggle={event => setReportOpen(event.currentTarget.open)}>
       <summary>{t('testReportTitle')}</summary><p style={secondary}>{t('testHint')}</p>
       {testing && !cancelled && <p role="status">{t('testRunning')}</p>}
       {currentReport && <>
-        <dl style={{ ...secondary, display: 'grid', gridTemplateColumns: 'minmax(0, 130px) minmax(0, 1fr)', gap: '6px 16px' }}>
+        <dl className="sx-report">
           <dt>{t('testRequest')}</dt><dd style={{ marginLeft: 0, overflowWrap: 'anywhere' }}>{currentReport.query} · {currentReport.endpoint || t('testUnavailable')}</dd>
           <dt>{t('testHttp')}</dt><dd style={{ marginLeft: 0 }}>{currentReport.httpStatus ?? t('testUnavailable')}</dd>
           <dt>{t('testFormat')}</dt><dd style={{ marginLeft: 0 }}>{currentReport.responseFormat === 'json' ? 'JSON' : t('testUnavailable')}</dd>
@@ -214,7 +233,7 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
         {currentReport.sources.length > 0 && <ul>{currentReport.sources.map(source => <li key={source.url}><a href={source.url} target="_blank" rel="noreferrer">{source.title || source.url}</a></li>)}</ul>}
       </>}
     </details>
-    {status.setup && <details style={{ marginTop: 10 }}>
+    {status.setup && <details>
       <summary>{t('runtimeDetails')}</summary><p style={secondary}>{t('serviceHint')}</p>
       <p style={{ ...secondary, overflowWrap: 'anywhere' }}>{t('setupDirectory')}: {status.setup.directory}</p>
       {status.phase !== 'needs-setup' && components}
@@ -228,5 +247,8 @@ export function ServicePanel({ call, restoreRoutesCall, draft = false, t, writab
       </div>}
     </details>}
     </div>
-  </section></>
+  </section>
+  <RoutingPanel routing={status.routing} fresh={fresh} checkedAt={routingCheckedAt} failed={!!pollError}
+    routeRestore={status.routeRestore} restore={restoreRoutesCall} writable={writable} draft={draft}
+    canRefresh={!!call} refresh={() => { setRoutingFresh(false); setRefreshRevision(value => value + 1) }} t={t} /></>
 }

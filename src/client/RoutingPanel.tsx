@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { RouteRestoreResult, RouteRestoreStatus, RoutingStatus } from '../runtime-types.ts'
 import type { SearxngSearchSettingsLocaleKey as Key } from './locales.ts'
+import { SectionIcon } from './SectionIcon.tsx'
 
 type Risk = 'paid' | 'unknown' | 'local'
 function describe(routing: RoutingStatus | undefined, operation: 'search' | 'fetch'): { risk: Risk; detail: Key } {
@@ -54,18 +55,17 @@ export function RoutingPanel({ routing, fresh, checkedAt, failed, refresh, canRe
     }
   }
   return <section aria-label={t('routingTitle')} className="sx-card sx-routing" data-risk={risk}>
-    <div className="sx-header"><h3>{t('routingTitle')}</h3><strong className="sx-route-risk">{t(risk === 'paid' ? 'routingPaid' : risk === 'unknown' ? 'routingUnknown' : 'routingLocal')}</strong></div>
+    <div className="sx-header"><h3><SectionIcon name="routes" />{t('routingTitle')}</h3><strong className="sx-badge sx-route-risk">{t(risk === 'paid' ? 'routingPaid' : risk === 'unknown' ? 'routingUnknown' : 'routingLocal')}</strong></div>
     {failed && <p role="alert">{t('routingStale')}</p>}
     <dl className="sx-route-list">{(['search', 'fetch'] as const).map(operation => {
       const id = operation === 'search' ? current?.searchProvider : current?.fetchProvider
-      const source = operation === 'search' ? current?.searchSource : current?.fetchSource
       const detail = operation === 'search' ? search : fetch
       return <div key={operation} data-risk={detail.risk}>
         <dt>{t(operation === 'search' ? 'routingSearch' : 'routingFetch')}</dt>
-        <dd><code>{id ?? t('routingUnknownProvider')}</code><p className="sx-muted">{t(sourceLabels[source ?? 'unavailable'])}</p><p>{t(detail.detail)}</p></dd>
+        <dd><code>{id ?? t('routingUnknownProvider')}</code><p className="sx-muted">{t(detail.detail)}</p></dd>
       </div>
     })}</dl>
-    {current?.fallback && <p className="sx-muted">{t('routingSavedPermissions')}: {t('routingSearch')} {t(current.fallback.searchApi ? 'routingOn' : 'routingOff')} · {t('routingFetch')} {t(current.fallback.fetchApi ? 'routingOn' : 'routingOff')}
+    {current?.fallback && (!restored || risk === 'paid') && <p className="sx-muted">{t('routingSavedPermissions')}: {t('routingSearch')} {t(current.fallback.searchApi ? 'routingOn' : 'routingOff')} · {t('routingFetch')} {t(current.fallback.fetchApi ? 'routingOn' : 'routingOff')}
       {current.fallback.legacySearch && <> · {t('routingLegacyOn')}</>}</p>}
     {bypassed && <p>{t('routingRestoreHint')}</p>}
     {!restored && <div className="sx-note">
@@ -85,14 +85,22 @@ export function RoutingPanel({ routing, fresh, checkedAt, failed, refresh, canRe
       </div>}
     </div>}
     {outcome && <p role={outcome === 'restored' ? 'status' : 'alert'}>{t(outcomeKeys[outcome])}</p>}
-    <details><summary>{t('routeRestoreManual')}</summary>
+    <p className="sx-muted">{t('routingTestOnly')}</p>
+    <div className="sx-header sx-route-footer">
+      <details><summary>{t('routingDetails')}</summary>
+        <p className="sx-muted">{t('routingSearch')} · {t(sourceLabels[current?.searchSource ?? 'unavailable'])}</p>
+        <p className="sx-muted">{t('routingFetch')} · {t(sourceLabels[current?.fetchSource ?? 'unavailable'])}</p>
+        <p className="sx-muted">{t('routingScope')}</p>
+      </details>
+      <div className="sx-actions">
+        <span className="sx-muted">{fresh && checkedAt && <>{t('routingCheckedAt')} <time dateTime={new Date(checkedAt).toISOString()}>{new Date(checkedAt).toLocaleTimeString()}</time></>}</span>
+        <Button variant="outline" size="sm" disabled={!canRefresh} onClick={refresh}>{t('routingRefresh')}</Button>
+      </div>
+    </div>
+    {!restored && <details><summary>{t('routeRestoreManual')}</summary>
       <p>{t('routeRestoreManualSteps')}</p>
       <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', fontSize: 13 }}><code>{'- id: web\n  config:\n    searchProvider: searxng\n    fetchProvider: searxng-http'}</code></pre>
       <p>{t('routeRestoreBlocked')}</p><p>{t('routeRestoreKeepPermissions')}</p>
-    </details>
-    <p className="sx-muted">{t('routingTestOnly')}</p>
-    <p className="sx-muted">{t('routingScope')}</p>
-    <div className="sx-actions"><Button variant="outline" size="sm" disabled={!canRefresh} onClick={refresh}>{t('routingRefresh')}</Button>
-      <span className="sx-muted">{fresh && checkedAt ? <>{t('routingCheckedAt')}: <time dateTime={new Date(checkedAt).toISOString()}>{new Date(checkedAt).toLocaleTimeString()}</time></> : t('routingUnknown')}</span></div>
+    </details>}
   </section>
 }
