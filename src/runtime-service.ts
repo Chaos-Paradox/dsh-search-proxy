@@ -34,6 +34,12 @@ declare module '@deepseek-ai/cordis' {
   interface Context { searxngRuntime: SearxngRuntimeService }
 }
 
+/** Root context across Cordis 4.0.5 (`.root` property) and 4.1+/4.3 (`Context.root` global symbol; `ctx.root` throws). */
+export function rootContextOf(ctx: Context): Context {
+  const modern = (ctx as unknown as Record<symbol, Context | undefined>)[Symbol.for('cordis.root')]
+  return modern ?? (ctx as unknown as { root: Context }).root
+}
+
 /** Controls are operator RPCs, never model tools. External services are never stopped. */
 export class SearxngRuntimeService extends TypertRemoteService {
   private manager: ManagedRuntime | undefined
@@ -229,7 +235,7 @@ export class SearxngRuntimeService extends TypertRemoteService {
     return restorePluginRoutes(this.ctx, expectedRevision, () => {
       // alpha.2 may normally remount this plugin when its non-volatile Web
       // config changes. Read the replacement service after reconciliation.
-      const live = this.ctx.root.get('searxngRuntime')
+      const live = rootContextOf(this.ctx).get('searxngRuntime')
       return live && live !== this ? live.status().routing ?? this.routing() : this.routing()
     })
   }

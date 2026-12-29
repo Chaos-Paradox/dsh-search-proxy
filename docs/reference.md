@@ -201,7 +201,8 @@ pnpm install        # dependencies come from npm (@deepseek-ai/* 0.2.1-alpha.2 t
 pnpm run build      # tsdown (host + browser bundles) + tsc (browser declarations)
 pnpm test           # vitest: provider behavior, redirect policy, proxy egress, card form
 pnpm run typecheck  # tsc --noEmit
-DSH_SOURCE_ROOT=/path/to/deepseek-harness pnpm run test:host  # after build; unpatched built host
+DSH_SOURCE_ROOT=/path/to/deepseek-harness pnpm run test:host  # after build; unpatched built baseline host
+DSH_RUNTIME_ROOT=/path/to/runtime/dsh DSH_EXPECTED_VERSION=0.4.0-rc.1 node tests/host-composition.mjs  # audited candidate target
 SEARXNG_BASE_URL=http://localhost:8080 pnpm run test:e2e    # opt-in real instance
 pnpm run test:managed  # first-use approval, clean setup, real search, cached remount and cleanup (network required)
 ```

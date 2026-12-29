@@ -201,7 +201,8 @@ pnpm install        # 依赖全部来自 npm（@deepseek-ai/* 0.2.1-alpha.2 列�
 pnpm run build      # tsdown（宿主 + 浏览器双 bundle）+ tsc（浏览器声明）
 pnpm test           # vitest：提供方行为、重定向策略、代理 egress、卡片表单
 pnpm run typecheck  # tsc --noEmit
-DSH_SOURCE_ROOT=/path/to/deepseek-harness pnpm run test:host  # build 后；未打补丁的已构建宿主
+DSH_SOURCE_ROOT=/path/to/deepseek-harness pnpm run test:host  # build 后；未打补丁的已构建基准宿主
+DSH_RUNTIME_ROOT=/path/to/runtime/dsh DSH_EXPECTED_VERSION=0.4.0-rc.1 node tests/host-composition.mjs  # 已审计候选目标
 SEARXNG_BASE_URL=http://localhost:8080 pnpm run test:e2e    # 可选外部真实实例
 pnpm run test:managed  # 首次确认、空目录准备、真实搜索、缓存重新挂载及清理（需要联网）
 ```

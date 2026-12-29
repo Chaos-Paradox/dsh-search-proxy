@@ -10,6 +10,7 @@ This policy applies to future plugin updates. Preserve supported host behavior a
 |---|---|---|
 | Minimum supported | Unpatched DSH `0.2.1-alpha.2` | Keep regression coverage. Raising the minimum requires an explicit compatibility break and migration notes; do not silently raise it in a patch release. |
 | Recommended | Also `0.2.1-alpha.2` | Promote a newer version only after real-host, packed-artifact and Web-card validation. |
+| Verified candidate target | DSH `0.4.0-rc.1` (`0.5.2` validated on unpatched tag source `a27af8b2726eccfcbdbffc1c79b5100248bb81bc` and official Desktop runtime); not promoted to recommended | Minimum and recommended stay `0.2.1-alpha.2`. Candidate evidence and compatibility boundaries are recorded below and in [validation-2026-12-29-0.5.2.md](validation-2026-12-29-0.5.2.md). |
 | Newer-version feedback | DSH `0.2.1-rc.3`, reported working by the maintainer on 2026-10-26; not promoted to recommended | See the feedback and evidence scope below. A formal matrix expansion still requires the exact build and validation record. |
 | Upstream development branch | Outside the support promise | Optional observation, pinned to the tested commit. Failures identify future changes, not permission to loosen peers or block a passing baseline release. |
 
@@ -17,7 +18,17 @@ Run one target when minimum and recommended are identical. Keep both after they 
 
 The fixed baseline is [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), tag [`dsh-v0.2.1-alpha.2`](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.1-alpha.2), commit `d743267388641bc76f17c45ce8b4c231aed1d32c`. Use standard base/Web bundles, without host patches or compatibility exemptions.
 
-Current DSH peers declare `>=0.2.1-alpha.2 <0.3.0`, and development dependencies use the `0.2.1-alpha.2` train. This is an installation declaration, not proof that every version in the range was tested. Independently versioned packages such as `@deepseek-ai/cordis` follow their own release versions. Consult `package.json` and evidence for the actual build.
+Current DSH `@deepseek-ai/dsh-*` peers declare `>=0.2.1-alpha.2 <=0.4.0-rc.1`, and `@deepseek-ai/cordis` peer declares `>=4.0.5-alpha.1 <5.0.0`; development dependencies stay on the `0.2.1-alpha.2` train (and Cordis `~4.0.5-alpha.1`) to protect the baseline build. `engines.dsh` is intentionally omitted so both host generations check the same peer list. These ranges are installation declarations, not proof that every version in the range was tested. Consult `package.json` and evidence for the actual build.
+
+### Verified target: DSH 0.4.0-rc.1 (plugin 0.5.2)
+
+`0.5.2` widens peer declarations to include `0.4.0-rc.1` after real-host validation and adapts to verified public API changes without raising the minimum or using version exemptions:
+
+- `ctx[Symbol.for('cordis.root')]` replaces `ctx.root` (`0.2.2-rc.2`, Cordis change); `rootContextOf` falls back to legacy `.root` on `0.2.1-alpha.2`.
+- Test contexts use `ProfileContext.overlayPaths` (`0.2.2-rc.3`) where declared and `overlays` on older hosts. On DSH `0.4.0-rc.1`, the public `configEditor` writes home overrides back to the home patch (and removes redundant home route overrides matching bundle config); launch overlays still block writes. `0.2.1-alpha.2` and `0.2.1-rc.2` reject home/overlay writes. Confirmation UI copy documents both outcomes.
+- Client card registers in `plugins.bundle.config` (`key: dsh-search-proxy`) on hosts declaring that keyed slot (DSH `0.4.0-rc.1`, bundle detail page) and falls back to `plugins.item` (`id: web-search-searxng`) on older hosts.
+- Explicitly enabled fetch fallback accepts the seven classified transport codes added in `0.2.2-rc.1` (`WEB_FETCH_DNS_FAILED` through `WEB_FETCH_NETWORK_ERROR`) alongside `WEB_FETCH_TIMEOUT` and `WEB_PROVIDER_ERROR`; URL, redirect, content-type and size policy refusals never trigger a paid retry.
+- Direct official API fallback reads both newer per-operation fields (`searchBaseURL`/`searchApiKeyEnv`, `fetchBaseURL`/`fetchApiKeyEnv`) and legacy `baseURL`/`apiKeyEnv`. `web.searchWithProvider` remains absent on `0.4.0-rc.1`, so legacy `allowOfficialFallback` still fails closed without an official request; paid API switches remain off by default.
 
 ### DSH 0.2.1-rc.3 feedback (2026-10-26)
 
@@ -89,7 +100,7 @@ Install the actual generated tarball by absolute path in disposable standard Web
 
 1. Read upstream release notes for `ctx.web`, settings, credentials, subprocesses, client injection, RPC and bundle changes. Record an exact version/tag/commit.
 2. Install the same plugin tarball into an isolated candidate host/profile. Do not alter the baseline or user configuration. Add separate type/build validation using candidate dependencies when needed; do not mix release trains to bypass peer failures.
-3. Extend composition tests into a version matrix. `tests/host-composition.mjs` defaults to exact baseline `0.2.1-alpha.2`, accepts a pinned candidate runtime through environment variables, and asserts absence of `searchWithProvider` on audited targets. Check exact versions and capability expectations while preserving baseline cases. Deleting assertions, skipping failures or relabeling versions is not a repair.
+3. Extend composition tests into a version matrix. `tests/host-composition.mjs` defaults to exact baseline `0.2.1-alpha.2` and audits only explicit entries in its `targets` table, selected by `DSH_EXPECTED_VERSION`. Use `DSH_SOURCE_ROOT` for a built source checkout or `DSH_RUNTIME_ROOT` (plain filesystem `dsh` directory with `node_modules`, not inside `app.asar`) for a packaged runtime. The `targets` table records per-version capability expectations (`explicitSearch`, `overlayPaths`, `homeOverrideEditable`, `modernApis`) while preserving baseline cases. On macOS, run host source `pnpm run build` from its physical path (`cd -P`), because `/tmp` symlink paths split `tsrs` module identity. Deleting assertions, skipping failures or relabeling versions is not a repair.
 4. Validate baseline and candidate composition, release installation, Web card and affected lifecycle behavior. New optional capabilities need both candidate success and old-host capability-absence coverage.
 5. After passing, update version roles here, README/configuration notes and necessary peers, with a new validation record. Otherwise document unsupported or limited behavior.
 

@@ -44,7 +44,34 @@ it('recognizes a bounded verification page and refuses to call it a successful o
   expect(f.paid).toHaveBeenCalledTimes(1)
 })
 
-it.each(['WEB_ABORTED', 'WEB_INVALID_URL', 'WEB_BLOCKED_URL', 'WEB_REDIRECT_BLOCKED', 'WEB_FETCH_TOO_LARGE'])('never pays around local policy/cancellation code %s', async code => {
+const transportCodes = [
+  'WEB_FETCH_DNS_FAILED',
+  'WEB_FETCH_CONNECTION_REFUSED',
+  'WEB_FETCH_CONNECTION_TIMEOUT',
+  'WEB_FETCH_CERTIFICATE_INVALID',
+  'WEB_FETCH_CONNECTION_INTERRUPTED',
+  'WEB_FETCH_NETWORK_UNREACHABLE',
+  'WEB_FETCH_NETWORK_ERROR',
+]
+
+it.each(transportCodes)('retries once through opted-in official fetch after classified transport failure %s', async code => {
+  const f = fixture(async () => { throw new WebError('transport failure', code) })
+  const served = await f.provider.fetch(input)
+  expect(f.paid).toHaveBeenCalledTimes(1)
+  expect(f.attempt).toHaveBeenCalledWith(code)
+  expect(served.body.content).toContain(code)
+  expect(served.body.content).toContain('Official page')
+})
+
+it.each(transportCodes)('never calls official fetch on %s when fallback permission is off', async code => {
+  const failure = new WebError('transport failure', code)
+  const f = fixture(async () => { throw failure }, false)
+  await expect(f.provider.fetch(input)).rejects.toBe(failure)
+  expect(f.official).not.toHaveBeenCalled()
+  expect(f.paid).not.toHaveBeenCalled()
+})
+
+it.each(['WEB_ABORTED', 'WEB_INVALID_URL', 'WEB_BLOCKED_URL', 'WEB_REDIRECT_BLOCKED', 'WEB_FETCH_TOO_LARGE', 'WEB_UNSUPPORTED_CONTENT_TYPE'])('never pays around local policy/cancellation code %s', async code => {
   const error = new WebError('Local refusal', code)
   const f = fixture(async () => { throw error })
   await expect(f.provider.fetch(input)).rejects.toBe(error)

@@ -7,6 +7,23 @@ import { prepareOfficialApi } from './official-api.ts'
 
 export const SEARXNG_FETCH_PROVIDER_ID = 'searxng-http'
 
+/**
+ * Local transport failures that may make one explicitly enabled official retry.
+ * DSH >= 0.2.2-rc.1 classifies transport rejections into specific WEB_FETCH_* codes;
+ * URL, redirect, content-type, size and other policy refusals stay excluded.
+ */
+const RETRYABLE_FETCH_CODES = new Set([
+  'WEB_PROVIDER_ERROR',
+  'WEB_FETCH_TIMEOUT',
+  'WEB_FETCH_DNS_FAILED',
+  'WEB_FETCH_CONNECTION_REFUSED',
+  'WEB_FETCH_CONNECTION_TIMEOUT',
+  'WEB_FETCH_CERTIFICATE_INVALID',
+  'WEB_FETCH_CONNECTION_INTERRUPTED',
+  'WEB_FETCH_NETWORK_UNREACHABLE',
+  'WEB_FETCH_NETWORK_ERROR',
+])
+
 /** Bounded detection of common verification pages; ordinary article text is not scanned for keywords. */
 export function isVerificationPage(content: string): boolean {
   const opening = content.slice(0, 8192)
@@ -40,7 +57,7 @@ export class HttpFallbackProvider implements WebFetchProvider {
     } catch (error) {
       const code = error && typeof error === 'object' ? Reflect.get(error, 'code') : undefined
       // Safety, URL, redirect and size refusals never become a paid way around local policy.
-      if (signal?.aborted || !this.enabled() || !['WEB_PROVIDER_ERROR', 'WEB_FETCH_TIMEOUT'].includes(code)) throw error
+      if (signal?.aborted || !this.enabled() || typeof code !== 'string' || !RETRYABLE_FETCH_CODES.has(code)) throw error
       reason = code
       original = error
     }

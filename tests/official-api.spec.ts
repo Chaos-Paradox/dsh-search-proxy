@@ -1,4 +1,5 @@
 import { Context } from '@deepseek-ai/cordis'
+import { credentialRef } from '@deepseek-ai/dsh-credentials'
 import { afterEach, expect, it, vi } from 'vitest'
 import { prepareOfficialApi } from '../src/official-api.ts'
 
@@ -47,6 +48,38 @@ it('uses the configured API deployment and account token for the exact operation
     expect(fetchMock.mock.calls[0]?.[1]?.headers).toMatchObject({ 'x-dsh-auth-token': 'synthetic-account-token' })
     expect(fetchMock.mock.calls[0]?.[1]?.headers).not.toHaveProperty('authorization')
     expect(fetchMock.mock.calls[0]?.[0]).toBe('https://gateway.example/prefix/v1/tools/fetch')
+  } finally { await ctx.fiber.dispose() }
+})
+
+it('resolves newer per-operation base URLs and credential references independently for search and fetch', async () => {
+  const settings: Record<string, unknown> = {
+    searchBaseURL: 'https://search-gw.example/prefix/v1/tools/',
+    searchApiKeyEnv: 'SEARCH_ONLY_KEY',
+    fetchBaseURL: 'https://fetch-gw.example/tools',
+    fetchApiKeyEnv: 'FETCH_ONLY_KEY',
+  }
+  const ctx = new Context()
+  const resolve = vi.fn(async (_ref: unknown) => ({ value: 'synthetic-official-key', source: 'file' }))
+  ctx.provide('credentials', { resolve } as unknown as Context['credentials'])
+  ctx.provide('settings', { describe: () => [{ ns: 'web-deepseek-api', value: settings }] })
+  const fetchMock = vi.fn<typeof fetch>(async input => String(input).endsWith('/search')
+    ? new Response(JSON.stringify({ results: [{ url: 'https://source.example/a' }] }))
+    : new Response(JSON.stringify({ content: 'Fetched body' })))
+  vi.stubGlobal('fetch', fetchMock)
+  try {
+    await (await prepareOfficialApi(ctx, 'search')).search.search({ query: 'q' })
+    await (await prepareOfficialApi(ctx, 'fetch')).fetch.fetch({ url: 'https://page.example/article' })
+    expect(fetchMock.mock.calls.map(call => call[0])).toEqual([
+      'https://search-gw.example/prefix/v1/tools/search',
+      'https://fetch-gw.example/tools/fetch',
+    ])
+    expect(resolve.mock.calls.map(call => call[0])).toEqual([credentialRef('SEARCH_ONLY_KEY'), credentialRef('FETCH_ONLY_KEY')])
+    // With only searchBaseURL set and its key ref cleared, the shared DEEPSEEK_API_KEY reference applies.
+    settings.searchBaseURL = 'https://search-only.example/tools'
+    Reflect.deleteProperty(settings, 'searchApiKeyEnv')
+    await (await prepareOfficialApi(ctx, 'search')).search.search({ query: 'again' })
+    expect(fetchMock.mock.calls.at(-1)?.[0]).toBe('https://search-only.example/tools/search')
+    expect(resolve.mock.calls.at(-1)?.[0]).toEqual(credentialRef('DEEPSEEK_API_KEY'))
   } finally { await ctx.fiber.dispose() }
 })
 
