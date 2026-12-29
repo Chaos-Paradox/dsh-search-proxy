@@ -2,7 +2,7 @@
 
 [English](host-compatibility.md) | 中文
 
-本约定适用于后续插件更新。目标是保留已支持宿主的行为，并在扩大支持范围前取得可复现的证据。`AGENTS.md` 与 PR 模板引用本文件。
+本约定适用于后续插件更新。目标是保留已支持宿主的行为，按反馈复现更高版本问题。`AGENTS.md` 与 PR 模板引用本文件。
 
 ## 版本约定
 
@@ -23,7 +23,13 @@
 - 提交：`d743267388641bc76f17c45ce8b4c231aed1d32c`
 - 使用标准 base/Web bundle，不打宿主补丁，不使用兼容性豁免。
 
-当前 DSH `@deepseek-ai/dsh-*` peer 范围为 `>=0.2.1-alpha.2 <=0.4.0-rc.1`，`@deepseek-ai/cordis` peer 范围为 `>=4.0.5-alpha.1 <5.0.0`；开发依赖仍固定在 `0.2.1-alpha.2` 列车（Cordis `~4.0.5-alpha.1`）以保护基准构建。刻意不声明 `engines.dsh`，使两代宿主都按同一份 peer 列表判定兼容性。这个范围是安装声明，不是范围内所有版本均已测试的承诺。检查当前事实时，以 `package.json` 和具体构建的验证记录为准。
+当前 DSH `@deepseek-ai/dsh-*` peer 范围为 `>=0.2.1-alpha.2`，`@deepseek-ai/cordis` peer 范围为 `>=4.0.5-alpha.1 <5.0.0`；开发依赖仍固定在 `0.2.1-alpha.2` 列车（Cordis `~4.0.5-alpha.1`）以保护基准构建。刻意不声明 `engines.dsh`，使两代宿主都按同一份 peer 列表判定兼容性。这个范围是安装声明，不是范围内所有版本均已测试的承诺。检查当前事实时，以 `package.json` 和具体构建的验证记录为准。
+
+### 何时复现新版问题
+
+自插件 0.5.4 起只固定回归最低版，更高版本尽力兼容。上游发版无需逐版测试。收到不兼容反馈后收集插件版本、宿主精确构建、平台、安装方式及脱敏错误，在一次性 profile 按需复现，区分安装拒绝、加载失败与功能回归。仅在决定晋升推荐版时走下方完整候选流程。
+
+最低版与 0.4.0-rc.1 的 `packages/boot/app-boot/src/plugin-compatibility.ts` 都用运行时版本逐项匹配 DSH peer，启用 `includePrerelease: true`。最低版看 peer，后者优先看 `engines.dsh`。按这两套规则，0.2.1-alpha.1 被拒绝，0.2.1-alpha.2、0.4.0-rc.2 和 0.4.0 均通过。包管理器的预发布匹配、其他依赖和运行时接口仍可能影响安装或加载。旧包保留原声明，见 [0.5.3 历史验收](validation-2026-12-29-0.5.3.md)。
 
 ### 已验证候选目标：DSH 0.4.0-rc.1（插件 0.5.2）
 
@@ -37,9 +43,9 @@
 
 ### DSH 0.2.1-rc.3 使用反馈（2026-10-26）
 
-维护者确认当前插件在 DSH `0.2.1-rc.3` 上已实测可用。本次 README 更新据此列出该版本；对话中未附宿主精确构建提交、系统／架构、命令日志和逐项覆盖范围，因此这是维护者的实测反馈，不表示本次文档维护重新执行了完整组合与发布验收。
+维护者确认当前插件在 DSH `0.2.1-rc.3` 上已实测可用。对话中未附宿主精确构建提交、系统／架构、命令日志和逐项覆盖范围，因此这是维护者的实测反馈，不表示本次文档维护重新执行了完整组合与发布验收。
 
-最低支持版、推荐版、peer 声明和已发布验证记录保持原约定。`rc.3` 的完整可复现验证记录补齐后，再按本约定决定是否晋升推荐版；不把这一反馈扩展为其他版本或所有平台均已验证。
+`rc.3` 的完整可复现验证记录补齐后，再按本约定决定是否晋升推荐版；不把这一反馈扩展为其他版本或所有平台均已验证。
 
 ## 哪些改动需要检查
 
@@ -80,8 +86,7 @@ pnpm test
 pnpm run build
 DSH_SOURCE_ROOT=/tmp/dsh-host-0.2.1-alpha.2 pnpm run test:host
 SEARXNG_SMOKE_SEARCH=0 pnpm run test:managed
-mkdir -p /tmp/searxng-release-check
-pnpm pack --pack-destination /tmp/searxng-release-check
+pnpm run release:pack
 ```
 
 托管服务真实搜索或外部实例真实搜索任选符合实际部署的路径：
@@ -103,21 +108,29 @@ SEARXNG_BASE_URL=http://127.0.0.1:8080 pnpm run test:e2e
 4. 禁用、重新启用和卸载：路由按剩余配置层恢复，设置按设计保留，没有遗留自有服务进程。
 5. 搜索失败与取消：明确报告错误；默认不调用付费提供方。官方备用能力按目标宿主的公开接口测试，缺失时说明限制，不能让测试通过修改宿主私有实现。
 
-## 新宿主如何进入矩阵
+## 仅在晋升推荐版时扩展矩阵
 
 1. 读取上游发布说明，重点检查 `ctx.web`、settings、credentials、subprocess、client 注入、RPC 和 bundle 机制。记录候选精确版本／标签／提交。
 2. 在隔离宿主与 profile 中安装同一插件 tarball；候选不得改写基准宿主或真实用户配置。必要时用候选宿主的依赖做单独类型／构建检查，不能靠混用发布列车绕过 peer 问题。
 3. 扩展真实组合测试为版本矩阵。当前 `tests/host-composition.mjs` 默认固定基准 `0.2.1-alpha.2`，只运行其 `targets` 表中显式审计的目标（由 `DSH_EXPECTED_VERSION` 选择）；源码 checkout 用 `DSH_SOURCE_ROOT`，打包运行时（普通文件系统下含 `node_modules` 的 `dsh` 目录，不在 `app.asar` 内）用 `DSH_RUNTIME_ROOT`。`targets` 表逐版本记录能力预期（`explicitSearch`、`overlayPaths`、`homeOverrideEditable`、`modernApis`）并保持原基准用例。macOS 上构建宿主源码须进入物理路径（`cd -P`）运行，避免 `/tmp` 软链接路径拆分 `tsrs` 模块身份。仅删除断言、跳过失败测试或改版本号不算兼容修复。
 4. 对最低版和候选分别执行组合、发布包、Web 卡片与相关生命周期验证。候选如支持新的可选接口，分别测试成功路径和旧宿主的缺失能力路径。
-5. 通过后更新本文件的版本角色、README、配置说明和必要的 peer 声明，留下新验证记录；未通过则记录未支持或受限的具体行为。
+5. 通过后更新本文件的版本角色、README、配置说明和对应的验证范围，留下新验证记录；未通过则记录未支持或受限的具体行为。
 
-## CI 扩展建议与当前边界
+## 按变更复用验收结果
 
-当前 `.github/workflows/test.yml` 已自动执行插件与托管服务检查，**没有自动执行整套 `test:host` 或 tarball 的 Web profile 验收**。这些目前是维护者的合并／发布前检查，不能描述成已存在的自动门禁。
+- 仅改验证记录、AGENTS.md 或 PR 模板时检查链接与表述。PR 和 main 推送跳过仅涉及这些文件的 CI。README 与随包文档会改变 tarball，仍跑 CI。分支推送不重复跑 PR，更新同一 PR 会取消旧任务。无 PR 时可手动触发。启用路径过滤前确认分支保护允许跳过工作流，否则保留 PR 触发并仅过滤 main 推送。
+- 代码和工具变更在三系统执行类型、单测、构建及托管生命周期，Linux 额外检查 lib 差异。宿主相关改动按上表加真实组合。复用同一提交的成功结果。三系统并行期间即可下载 Linux 的 `release-<SHA>-<attempt>`，在本地并行开展宿主与 Web 验收。发布仍须三系统全部通过。
+- 每次发布只选一个归档。CI 在 Linux 打包审计一次。本地构建可改用上方 `release:pack`，拒绝在已有 tgz 的目录打包，另选目录可用 `pnpm run release:pack /绝对路径`。下载后核对日志中的 SHA-256，安装、分发和改名都复用同一文件。只有证据等包外变更时，用 `git diff --exit-code "$BUILD_SHA" HEAD -- . ':(exclude)docs/validation-*.md'` 确认仅记录变化，保留构建提交与最终提交。包内容改变后重新验收。
+- macOS/Linux 执行下方脚本。ALPHA 为已构建宿主的绝对目录，PKG 为已核对哈希的本次 tgz 绝对路径，ENDPOINT 为卡片显示的本轮地址。它校验归档、创建独立 DSH_HOME、安装并逐文件比较，启动 Web 两次，卸载并比对补丁。按上文清单手动验收卡片，每轮完成后按 Ctrl-C，确认端口释放。首次托管就绪时复用该回环实例运行一次真实 E2E，非空来源断言保留。默认查询为空时记录失败与引擎状态，仅用可用引擎定向复查一次，仍无来源时标记待验。避免反复重建空缓存。临时目录由维护者检查后清理，勿公开带令牌的 Web 地址。
 
-建议下一步增加独立的真实宿主 job：Linux + Node 24，矩阵只放精确最低／推荐版本及提交，checkout 并构建对应未打补丁的宿主，然后加载插件构建产物运行组合回归；保留 tarball 独立安装步骤。宿主缓存按 OS、Node、精确提交和 lockfile 区分。完整 Web 交互可先保留为发布前人工验收，稳定后再自动化。
+```sh
+sh scripts/check-web.sh "$ALPHA/apps/cli/lib/bin.js" "$PKG"
+# In another terminal during the first Web session:
+SEARXNG_BASE_URL="$ENDPOINT" pnpm run test:e2e
 
-可选的上游开发分支观察 job 与必过矩阵分开，失败必须可见并在验证记录中解释；不能给已承诺版本的必过 job 设置 `continue-on-error`。本约定没有新建定时任务或自动扩大支持版本。
+# 仅在默认查询为空且实例支持 Bing 时复查
+SEARXNG_BASE_URL="$ENDPOINT" SEARXNG_E2E_ENGINES=bing pnpm run test:e2e
+```
 
 ## 发布证据模板
 

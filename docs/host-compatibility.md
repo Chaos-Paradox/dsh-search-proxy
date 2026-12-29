@@ -2,7 +2,7 @@
 
 English | [中文](host-compatibility.zh.md)
 
-This policy applies to future plugin updates. Preserve supported host behavior and obtain reproducible evidence before expanding support. `AGENTS.md` and the pull request template reference this policy.
+This policy applies to future plugin updates. Preserve supported host behavior and investigate newer releases on demand. `AGENTS.md` and the pull request template reference this policy.
 
 ## Version roles
 
@@ -18,7 +18,13 @@ Run one target when minimum and recommended are identical. Keep both after they 
 
 The fixed baseline is [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness), tag [`dsh-v0.2.1-alpha.2`](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.1-alpha.2), commit `d743267388641bc76f17c45ce8b4c231aed1d32c`. Use standard base/Web bundles, without host patches or compatibility exemptions.
 
-Current DSH `@deepseek-ai/dsh-*` peers declare `>=0.2.1-alpha.2 <=0.4.0-rc.1`, and `@deepseek-ai/cordis` peer declares `>=4.0.5-alpha.1 <5.0.0`; development dependencies stay on the `0.2.1-alpha.2` train (and Cordis `~4.0.5-alpha.1`) to protect the baseline build. `engines.dsh` is intentionally omitted so both host generations check the same peer list. These ranges are installation declarations, not proof that every version in the range was tested. Consult `package.json` and evidence for the actual build.
+Current DSH `@deepseek-ai/dsh-*` peers declare `>=0.2.1-alpha.2`, and `@deepseek-ai/cordis` peer declares `>=4.0.5-alpha.1 <5.0.0`; development dependencies stay on the `0.2.1-alpha.2` train (and Cordis `~4.0.5-alpha.1`) to protect the baseline build. `engines.dsh` is intentionally omitted so both host generations check the same peer list. These ranges are installation declarations, not proof that every version in the range was tested. Consult `package.json` and evidence for the actual build.
+
+### When to investigate newer hosts
+
+Starting with 0.5.4, run regression tests on the minimum host and handle later hosts on a best-effort basis. Upstream releases require no version sweep. Collect the exact build, plugin version, platform, install method and redacted error on reports. Reproduce as needed in a disposable profile. Distinguish admission, loading and behavior. Use the full candidate procedure below for promotion.
+
+Both the baseline and 0.4.0-rc.1 match DSH peers with `includePrerelease: true` in `packages/boot/app-boot/src/plugin-compatibility.ts`. The latter prioritizes `engines.dsh` when present. Both checks reject 0.2.1-alpha.1 and admit 0.2.1-alpha.2, 0.4.0-rc.2 and 0.4.0. Package manager prerelease rules, other dependencies and runtime APIs can still affect installation or loading. Older archives retain their declarations. See [0.5.3 evidence](validation-2026-12-29-0.5.3.md).
 
 ### Verified target: DSH 0.4.0-rc.1 (plugin 0.5.2)
 
@@ -32,9 +38,9 @@ Current DSH `@deepseek-ai/dsh-*` peers declare `>=0.2.1-alpha.2 <=0.4.0-rc.1`, a
 
 ### DSH 0.2.1-rc.3 feedback (2026-10-26)
 
-The maintainer confirmed that the current plugin works in DSH `0.2.1-rc.3`. The README lists that version based on this report. The conversation did not include the exact host build commit, OS/architecture, command logs or itemized coverage, so this is maintainer testing feedback, not a claim that this documentation update reran the full host composition and release acceptance checks.
+The maintainer confirmed that the current plugin works in DSH `0.2.1-rc.3`. The conversation did not include the exact host build commit, OS/architecture, command logs or itemized coverage, so this is maintainer testing feedback, not a claim that this documentation update reran the full host composition and release acceptance checks.
 
-The minimum, recommended host, peer declarations and existing release evidence retain their current status. Consider promoting `rc.3` after adding a reproducible validation record under this policy. This report does not establish coverage for other versions or every platform.
+Consider promoting `rc.3` after adding a reproducible validation record under this policy. This report does not establish coverage for other versions or every platform.
 
 ## Required checks
 
@@ -73,8 +79,7 @@ pnpm test
 pnpm run build
 DSH_SOURCE_ROOT=/tmp/dsh-host-0.2.1-alpha.2 pnpm run test:host
 SEARXNG_SMOKE_SEARCH=0 pnpm run test:managed
-mkdir -p /tmp/searxng-release-check
-pnpm pack --pack-destination /tmp/searxng-release-check
+pnpm run release:pack
 ```
 
 Use a suitable deployment for real upstream search:
@@ -102,15 +107,23 @@ Install the actual generated tarball by absolute path in disposable standard Web
 2. Install the same plugin tarball into an isolated candidate host/profile. Do not alter the baseline or user configuration. Add separate type/build validation using candidate dependencies when needed; do not mix release trains to bypass peer failures.
 3. Extend composition tests into a version matrix. `tests/host-composition.mjs` defaults to exact baseline `0.2.1-alpha.2` and audits only explicit entries in its `targets` table, selected by `DSH_EXPECTED_VERSION`. Use `DSH_SOURCE_ROOT` for a built source checkout or `DSH_RUNTIME_ROOT` (plain filesystem `dsh` directory with `node_modules`, not inside `app.asar`) for a packaged runtime. The `targets` table records per-version capability expectations (`explicitSearch`, `overlayPaths`, `homeOverrideEditable`, `modernApis`) while preserving baseline cases. On macOS, run host source `pnpm run build` from its physical path (`cd -P`), because `/tmp` symlink paths split `tsrs` module identity. Deleting assertions, skipping failures or relabeling versions is not a repair.
 4. Validate baseline and candidate composition, release installation, Web card and affected lifecycle behavior. New optional capabilities need both candidate success and old-host capability-absence coverage.
-5. After passing, update version roles here, README/configuration notes and necessary peers, with a new validation record. Otherwise document unsupported or limited behavior.
+5. After passing, update version roles here, README/configuration notes and documented test coverage, with a new validation record. Otherwise document unsupported or limited behavior.
 
-## CI follow-up and current boundary
+## Reuse by change scope
 
-`.github/workflows/test.yml` currently automates plugin and managed-service checks, **not full `test:host` or tarball Web-profile acceptance**. The latter are maintainer merge/release checks until automated.
+- Check links and wording for evidence-only edits. PR and main CI skip changes confined to validation records, AGENTS.md and the PR template. Packaged docs and READMEs still run CI. Branch pushes rely on PRs or manual dispatch. A new PR revision cancels obsolete runs. Check required-status rules before enabling path filters.
+- All three systems run types, units, build and managed lifecycle. Linux also checks the lib diff. Add composition for host changes as above. Reuse passing checks for the same commit. Start host and Web acceptance with the Linux artifact `release-<SHA>-<attempt>` while other systems run. Require all three before release.
+- Use one audited Linux archive or run `pnpm run release:pack` locally after building. Supply a fresh destination to avoid overwriting a package. Match SHA-256 against the log and reuse the same bytes for installation and distribution. For evidence-only commits verify `git diff --exit-code "$BUILD_SHA" HEAD -- . ':(exclude)docs/validation-*.md'` and record both commits. Revalidate changed packages.
+- Set ALPHA to the absolute built host directory, PKG to the verified absolute archive path and ENDPOINT to the temporary card URL for the search instance. On macOS/Linux the helper audits the archive, creates an isolated DSH_HOME, compares installed files, starts Web twice, removes the plugin and compares patches. Complete the manual card checklist above, stop each Web session with Ctrl-C and check port release. Reuse the running loopback instance for real E2E. If default results are empty, record the failure and engine state and try one available engine once. Keep the source assertion and leave acceptance pending if empty. Clean up temporary homes after review. Keep tokenized Web URLs private.
 
-Recommended next step: an independent Linux + Node 24 real-host job with exact minimum/recommended versions and commits. Checkout/build each unpatched host, run composition against plugin artifacts, and retain a separate tarball installation step. Cache keys include OS, Node, exact host commit and lockfile. Web interaction may remain manual release acceptance until reliably automated.
+```sh
+sh scripts/check-web.sh "$ALPHA/apps/cli/lib/bin.js" "$PKG"
+# In another terminal during the first Web session:
+SEARXNG_BASE_URL="$ENDPOINT" pnpm run test:e2e
 
-Keep optional upstream-development observation separate from required jobs, with visible, documented failures. Required supported-host jobs must not use `continue-on-error`. This policy creates no schedule or automatic support expansion.
+# Only after empty default results and when Bing is available
+SEARXNG_BASE_URL="$ENDPOINT" SEARXNG_E2E_ENGINES=bing pnpm run test:e2e
+```
 
 ## Release evidence
 

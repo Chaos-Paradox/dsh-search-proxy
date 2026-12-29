@@ -1,5 +1,20 @@
 name: Test plugin and managed runtime
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/validation-*.md'
+      - 'AGENTS.md'
+      - '.github/pull_request_template.md'
+  pull_request:
+    paths-ignore:
+      - 'docs/validation-*.md'
+      - 'AGENTS.md'
+      - '.github/pull_request_template.md'
+  workflow_dispatch:
+concurrency:
+  group: test-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -23,8 +38,17 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm test
       - run: pnpm run build
-      - run: pnpm pack --pack-destination .release-check
-      - run: pnpm run audit:release
+      - if: runner.os == 'Linux'
+        run: git diff --exit-code HEAD -- lib
+      - if: runner.os == 'Linux'
+        run: pnpm run release:pack
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ github.sha }}-${{ github.run_attempt }}
+          path: .release-check/*.tgz
+          if-no-files-found: error
+          compression-level: 0
       - run: pnpm run test:managed
         env:
           SEARXNG_SMOKE_SEARCH: '0'

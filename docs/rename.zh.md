@@ -9,13 +9,13 @@
 在 DSH「插件 → 添加插件」填写以下发布包地址；这是直接下载的 npm tarball，无需 Git：
 
 ```text
-https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.3/dsh-search-proxy-0.5.3.tgz
+https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.4/dsh-search-proxy-0.5.4.tgz
 ```
 
 或使用 CLI：
 
 ```sh
-dsh plugin --profile <名称> add -w https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.3/dsh-search-proxy-0.5.3.tgz
+dsh plugin --profile <名称> add -w https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.4/dsh-search-proxy-0.5.4.tgz
 ```
 
 包名发生变化不等于已发布 npm 注册表。是否可以直接填 `dsh-search-proxy`，以该注册表中的实际发布为准；GitHub 发布包可以独立安装。
@@ -43,7 +43,7 @@ dsh plugin --profile <名称> remove dsh-web-search-searxng
 4. 安装新包，然后完整重启 DSH、刷新页面，在「插件 → DSH 搜索与代理」核对服务、搜索偏好、宿主路由和代理状态：
 
 ```sh
-dsh plugin --profile <名称> add -w https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.3/dsh-search-proxy-0.5.3.tgz
+dsh plugin --profile <名称> add -w https://github.com/Chaos-Paradox/dsh-search-proxy/releases/download/v0.5.4/dsh-search-proxy-0.5.4.tgz
 ```
 
 更新包名绑定后，新包继续使用 `web-search-searxng` 设置／凭据命名空间、`searxng` 搜索路由、`searxng-http` 抓取路由和原 profile 的 `searxng/` 缓存目录。实例地址、引擎、语言、备用许可、实例凭据与代理记忆继续按同一 profile 读取，不需要手工改名这些字段。原来已经确认并开启的代理仍可能按原偏好恢复；主动关闭的代理保持关闭。完整重启用于卸载旧客户端模块和旧后端代码。
@@ -54,6 +54,6 @@ dsh plugin --profile <名称> add -w https://github.com/Chaos-Paradox/dsh-search
 
 ## 兼容性与回退
 
-最低／推荐宿主仍为未打补丁的 DSH `0.2.1-alpha.2`。上面的包链接指向 `0.5.3`，同时验证支持未打补丁的 DSH `0.4.0-rc.1`。在 DSH `0.4.0-rc.1` 上不要使用旧 `0.5.0` 或仅源码存在的 `0.5.1` 清单；它们的 `<0.3.0` peer 声明会阻止加载（`0.5.3` 无需版本豁免）。具体构建的验证范围见[宿主兼容约定](host-compatibility.zh.md)和对应发布记录，不把 peer 范围视为逐版本保证。
+最低与推荐宿主为未打补丁的 DSH `0.2.1-alpha.2`。上述 `0.5.4` 包已取消 DSH peer 上界。旧包仍按各自清单判断，例如 `0.5.3` 的上界为 `0.4.0-rc.1`。更高版本尽力兼容，见[宿主兼容约定](host-compatibility.zh.md)。
 
 需要退回旧版时，停止后端、移除 `dsh-search-proxy`，将上述显式 `name` 绑定改回 `dsh-web-search-searxng`，再安装原 `v0.4.1` 包并完整重启。同一 profile 的已保存设置与凭据按原标识保留；移除和重新添加 bundle 可能改变配置层顺序，因此仍需核对宿主路由。不要为回退清理运行环境或删除凭据。

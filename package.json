@@ -1,7 +1,7 @@
 {
   "name": "dsh-search-proxy",
   "description": "SearXNG web search and optional DSH process proxy, with profile-scoped settings for DeepSeek Harness",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "type": "module",
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
@@ -37,6 +37,7 @@
     "test:host": "node tests/host-composition.mjs",
     "test:e2e": "vitest run --config vitest.e2e.config.ts",
     "test:managed": "node tests/managed-smoke.mjs",
+    "release:pack": "node scripts/pack-release.mjs",
     "audit:release": "node scripts/audit-release.mjs"
   },
   "files": [
@@ -68,12 +69,12 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.0.5-alpha.1 <5.0.0",
-    "@deepseek-ai/dsh-credentials": ">=0.2.1-alpha.2 <=0.4.0-rc.1",
-    "@deepseek-ai/dsh-http-proxy": ">=0.2.1-alpha.2 <=0.4.0-rc.1",
-    "@deepseek-ai/dsh-launch-environment": ">=0.2.1-alpha.2 <=0.4.0-rc.1",
-    "@deepseek-ai/dsh-typert-protocol": ">=0.2.1-alpha.2 <=0.4.0-rc.1",
-    "@deepseek-ai/dsh-web": ">=0.2.1-alpha.2 <=0.4.0-rc.1",
-    "@deepseek-ai/dsh-web-fetch-http": ">=0.2.1-alpha.2 <=0.4.0-rc.1"
+    "@deepseek-ai/dsh-credentials": ">=0.2.1-alpha.2",
+    "@deepseek-ai/dsh-http-proxy": ">=0.2.1-alpha.2",
+    "@deepseek-ai/dsh-launch-environment": ">=0.2.1-alpha.2",
+    "@deepseek-ai/dsh-typert-protocol": ">=0.2.1-alpha.2",
+    "@deepseek-ai/dsh-web": ">=0.2.1-alpha.2",
+    "@deepseek-ai/dsh-web-fetch-http": ">=0.2.1-alpha.2"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/dsh-http-proxy": {

@@ -8,7 +8,7 @@
  * This package's own version. Bump with package.json (the provider's
  * USER_AGENT follows the same rule).
  */
-export declare const CURRENT_VERSION = "0.5.3";
+export declare const CURRENT_VERSION = "0.5.4";
 /** Releases page the card links to for notes and manual updates. */
 export declare const RELEASES_URL = "https://github.com/Chaos-Paradox/dsh-search-proxy/releases";
 /** What one check answered. */
