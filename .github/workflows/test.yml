@@ -41,12 +41,12 @@ jobs:
       - if: runner.os == 'Linux'
         run: git diff --exit-code HEAD -- lib
       - if: runner.os == 'Linux'
-        run: pnpm run release:pack
+        run: pnpm run release:pack "$RUNNER_TEMP/release"
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
         with:
           name: release-${{ github.sha }}-${{ github.run_attempt }}
-          path: .release-check/*.tgz
+          path: ${{ runner.temp }}/release/*.tgz
           if-no-files-found: error
           compression-level: 0
       - run: pnpm run test:managed
