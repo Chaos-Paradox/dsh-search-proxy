@@ -21,7 +21,6 @@ installed="$profile/node_modules/dsh-search-proxy"
   shift
   for file do cmp "$file" "$dest/$file"; done
 ' sh "$installed" {} +)
-cp "$profile/cordis.patch.yml" "$DSH_HOME/before.yml"
 # Let the foreground host handle terminal interrupts without ending this script.
 trap ':' INT
 for round in 1 2; do
@@ -32,6 +31,8 @@ for round in 1 2; do
   }
 done
 trap - INT
+# Preserve edits made during acceptance, including the host welcome preference.
+cp "$profile/cordis.patch.yml" "$DSH_HOME/before.yml"
 node "$cli" plugin --profile web remove dsh-search-proxy
 cmp "$DSH_HOME/before.yml" "$profile/cordis.patch.yml"
-echo "Patch restored. Retained temporary home: $DSH_HOME"
+echo "Removal preserved the saved patch. Retained temporary home: $DSH_HOME"
